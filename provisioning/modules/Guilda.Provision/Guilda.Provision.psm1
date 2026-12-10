@@ -292,7 +292,7 @@ function Get-GuildaOfficeState {
     }
 }
 
-function New-GuildaOfficeConfiguration {
+function Get-GuildaOfficeConfigurationXml {
     <#
     .SYNOPSIS
         Builds an Office Deployment Tool configuration XML (install or removal) from validated values.
@@ -649,7 +649,7 @@ function Invoke-GuildaSettingTarget {
             if (-not $Apply) { $result.Action = 'WouldChange'; return $result }
             if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
             $channel = if ($Setting['Channel']) { $Setting.Channel } else { 'Current' }
-            $xml = New-GuildaOfficeConfiguration -ProductId $Setting.ProductId -Languages $languages -Channel $channel -ExcludeApps @($Setting['ExcludeApps'] | Where-Object { $_ })
+            $xml = Get-GuildaOfficeConfigurationXml -ProductId $Setting.ProductId -Languages $languages -Channel $channel -ExcludeApps @($Setting['ExcludeApps'] | Where-Object { $_ })
             $config = Join-Path $dir 'configuration.xml'
             Set-Content -LiteralPath $config -Value $xml -Encoding utf8
             $setup = Get-GuildaOfficeSetup -Directory $dir -Confirm:$false
@@ -849,7 +849,7 @@ function Undo-GuildaProvisionRun {
                             $dir = $e.Directory
                             if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
                             $config = Join-Path $dir 'remove.xml'
-                            Set-Content -LiteralPath $config -Value (New-GuildaOfficeConfiguration -ProductId $e.Name -Languages @($e.Languages) -Remove) -Encoding utf8
+                            Set-Content -LiteralPath $config -Value (Get-GuildaOfficeConfigurationXml -ProductId $e.Name -Languages @($e.Languages) -Remove) -Encoding utf8
                             $setup = Join-Path $dir 'setup.exe'
                             if (-not (Test-Path -LiteralPath $setup)) { $setup = Get-GuildaOfficeSetup -Directory $dir -Confirm:$false }
                             Invoke-GuildaOfficeSetup -SetupPath $setup -ConfigurationPath $config -Confirm:$false
@@ -871,4 +871,4 @@ function Undo-GuildaProvisionRun {
 
 Export-ModuleMember -Function Get-GuildaWindowsEdition, ConvertTo-GuildaEditionFamily, Get-GuildaProfile,
     Test-GuildaSettingDefinition, Invoke-GuildaProfile, Get-GuildaProvisionRun, Undo-GuildaProvisionRun,
-    New-GuildaRestorePoint, Update-GuildaDesktopWallpaper, New-GuildaOfficeConfiguration, Export-GuildaWinGetConfiguration
+    New-GuildaRestorePoint, Update-GuildaDesktopWallpaper, Get-GuildaOfficeConfigurationXml, Export-GuildaWinGetConfiguration

@@ -133,9 +133,9 @@ Describe 'software setting validation' {
     }
 }
 
-Describe 'New-GuildaOfficeConfiguration' {
+Describe 'Get-GuildaOfficeConfigurationXml' {
     It 'builds a valid install configuration without keys or activation tricks' {
-        [xml]$x = New-GuildaOfficeConfiguration -ProductId O365ProPlusRetail -Languages es-es, en-us, ca-es -Channel Current -ExcludeApps Teams, Groove
+        [xml]$x = Get-GuildaOfficeConfigurationXml -ProductId O365ProPlusRetail -Languages es-es, en-us, ca-es -Channel Current -ExcludeApps Teams, Groove
         $x.Configuration.Add.OfficeClientEdition | Should -Be '64'
         $x.Configuration.Add.Channel | Should -Be 'Current'
         $x.Configuration.Add.Product.ID | Should -Be 'O365ProPlusRetail'
@@ -146,11 +146,11 @@ Describe 'New-GuildaOfficeConfiguration' {
         $x.OuterXml | Should -Not -Match 'PIDKEY|KMS|AUTOACTIVATE|SharedComputerLicensing'
     }
     It 'builds a removal configuration' {
-        [xml]$x = New-GuildaOfficeConfiguration -ProductId O365ProPlusRetail -Languages es-es -Remove
+        [xml]$x = Get-GuildaOfficeConfigurationXml -ProductId O365ProPlusRetail -Languages es-es -Remove
         $x.Configuration.Remove.Product.ID | Should -Be 'O365ProPlusRetail'
         $x.Configuration.SelectSingleNode('Add') | Should -BeNullOrEmpty
     }
-    It 'refuses unknown products' { { New-GuildaOfficeConfiguration -ProductId 'Evil"/><x' -Languages es-es } | Should -Throw }
+    It 'refuses unknown products' { { Get-GuildaOfficeConfigurationXml -ProductId 'Evil"/><x' -Languages es-es } | Should -Throw }
 }
 
 Describe 'Invoke-GuildaProfile with software' {
