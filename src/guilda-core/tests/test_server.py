@@ -416,13 +416,15 @@ def test_ui_and_history_settings(tmp_path: Path) -> None:
     assert config.ui == {"frontend": "winui", "hotkey": "Ctrl+Alt+Space"}
     assert config.history_enabled is True
     for text in ['[ui]\nfrontend = "qt"', '[ui]\nhotkey = "Space"', '[ui]\nhotkey = "Ctrl+Alt+Del"',
+                 '[ui]\nhotkey = "Win+Shift+F11"', '[ui]\nhotkey = "Ctrl+F12"', '[ui]\nhotkey = "Shift+A"',
+                 '[ui]\nhotkey = "Ctrl+Ctrl+A"',
                  '[history]\nenabled = "yes"']:
         path = tmp_path / "core.toml"
         path.write_text(text, encoding="utf-8")
         with pytest.raises(ConfigError):
             load_config((path,))
-    path.write_text('[ui]\nhotkey = "Win+Shift+F12"\nfrontend = "tauri"', encoding="utf-8")
-    assert load_config((path,)).ui == {"frontend": "tauri", "hotkey": "Win+Shift+F12"}
+    path.write_text('[ui]\nhotkey = "Ctrl+Shift+F11"\nfrontend = "tauri"', encoding="utf-8")
+    assert load_config((path,)).ui == {"frontend": "tauri", "hotkey": "Ctrl+Shift+F11"}
 
 
 # ---------------------------------------------------------------------------- Windows pipe

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import io
+import sys
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
@@ -196,3 +197,58 @@ def test_undo_system_errors(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     monkeypatch.setattr(cli, "PrivSvcClient", FakePrivSvc([], PrivSvcUnavailable("GuildaPrivSvc is not running")))
     assert call("undo", "--system", "--list")[0] == 4
     assert "not running" in capsys.readouterr().err
+
+
+class Scripted(Echo):
+    """Answers with a fixed text and keeps the request."""
+
+    def __init__(self, answer: str, stop: str = "end_turn") -> None:
+        self.answer = answer
+        self.stop = stop
+        self.requests: list[ChatRequest] = []
+
+    async def chat(self, request: ChatRequest) -> AsyncIterator[Event]:
+        self.requests.append(request)
+        yield TextDelta(self.answer)
+        yield Completed(Message("assistant", [Text(self.answer)]), self.stop, Usage(3, 2))  # type: ignore[arg-type]
+
+
+def test_suggest_prints_one_command_and_runs_no_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = Scripted("```powershell\nPS> Get-ChildItem -Recurse -Filter *.log\n```")
+    seen: dict[str, object] = {}
+
+    def session(config: object, **kw: object) -> Session:
+        seen.update(kw)
+        return Session(provider, "m")
+    monkeypatch.setattr(cli, "create_session", session)
+    code, text = call("suggest", "--cwd", "C:/Users/ana", "find", "log", "files")
+    assert (code, text) == (0, "Get-ChildItem -Recurse -Filter *.log\n")
+    assert seen["with_tools"] is False
+    request = provider.requests[0]
+    assert request.tools == [] and "PowerShell 7" in request.system
+    assert request.messages[-1].text == "find log files\n(current folder: C:/Users/ana)"
+
+
+def test_suggest_without_a_command_or_refused_exits_3(monkeypatch: pytest.MonkeyPatch) -> None:
+    for answer, stop in [("# that would format a disk", "end_turn"), ("no", "refusal"), ("```\n```", "end_turn")]:
+        monkeypatch.setattr(cli, "create_session", lambda config, a=answer, s=stop, **kw: Session(Scripted(a, s), "m"))
+        assert call("suggest", "format c:")[0] == 3
+
+
+def test_suggest_explain_wraps_the_error_as_untrusted(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = Scripted("  The file does not exist.\n")
+    monkeypatch.setattr(cli, "create_session", lambda config, **kw: Session(provider, "m"))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("Get-Item: Cannot find path 'x'"))
+    code, text = call("suggest", "--explain")
+    assert (code, text) == (0, "The file does not exist.\n")
+    sent = provider.requests[0].messages[-1].text
+    assert sent.startswith('<untrusted source="terminal">') and "Cannot find path" in sent
+    assert "explain" in provider.requests[0].system
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    assert call("suggest", "--explain")[0] == 2
+
+
+def test_clean_command() -> None:
+    assert cli.clean_command("`dir`") == "dir"
+    assert cli.clean_command("$ ls -la\nsecond") == "ls -la"
+    assert cli.clean_command("") == ""

@@ -60,6 +60,14 @@ jobs:
       - name: Test
         shell: pwsh
         run: ./build.ps1 -Task Test -CI
+      - name: Show the XAML compiler's own report
+        # When XamlCompiler.exe cannot load its message resources MSBuild shows only WMC9999; output.json
+        # still holds the real error and the file and line it is about.
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem src/guilda-ui/winui/src/Guilda.Ui.Shell/obj -Recurse -Filter output.json -ErrorAction SilentlyContinue |
+            ForEach-Object { "== $($_.FullName)"; Get-Content -Raw $_.FullName }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

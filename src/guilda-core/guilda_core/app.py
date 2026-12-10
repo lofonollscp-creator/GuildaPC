@@ -34,7 +34,7 @@ def _route(config: CoreConfig, name: str, model: str | None = None) -> Route | N
 def create_session(config: CoreConfig, *, provider: str | None = None, model: str | None = None,
                    approver: Approver | None = None, journal: UndoJournal | None = None,
                    base: Path | None = None, fallback: bool = True,
-                   privsvc: PrivSvcClient | None = None) -> Session:
+                   privsvc: PrivSvcClient | None = None, with_tools: bool = True) -> Session:
     name = provider or config.default_provider
     primary = _route(config, name, model)
     if primary is None:
@@ -48,10 +48,12 @@ def create_session(config: CoreConfig, *, provider: str | None = None, model: st
                 raise ProviderError(other, f"is in assistant.fallback but has no model: set providers.{other}.model")
             if route is not None:
                 fallbacks.append(route)
-    tools = ToolRegistry(builtin_tools(write_root=config.write_root, journal=journal or UndoJournal(), base=base))
+    # Without tools (``guilda suggest``) the model can only answer: nothing it says is run.
+    tools = ToolRegistry(builtin_tools(write_root=config.write_root, journal=journal or UndoJournal(), base=base)
+                         if with_tools else [])
     # System tools only exist when GuildaPrivSvc answers; otherwise the model never sees them.
     client = privsvc or PrivSvcClient(origin="guilda chat")
-    privileged = client.available()
+    privileged = with_tools and client.available()
     if privileged:
         for tool in SystemTools(client).tools():
             tools.add(tool)

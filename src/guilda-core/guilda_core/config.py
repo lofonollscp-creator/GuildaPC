@@ -61,8 +61,18 @@ AUTONOMY_PROFILES = ("cautious", "balanced", "autonomous", "free-admin")
 UI_FRONTENDS = ("winui", "tauri")
 # One or more modifiers, then a letter, digit, F1-F24 or a named key. The UI checks it again when it
 # registers the shortcut, and refuses combinations Windows reserves.
-HOTKEY = re.compile(r"^((Ctrl|Alt|Shift|Win)\+){1,4}([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Enter|Tab|Insert|Home|End|"
-                    r"PageUp|PageDown)$")
+HOTKEY_KEY = re.compile(r"^([A-Za-z0-9]|F([1-9]|1[013-9]|2[0-4])|Space|Enter|Tab|Insert|Home|End|PageUp|PageDown)$")
+
+
+def valid_hotkey(text: str) -> bool:
+    """The same rule as the shell's parser: Ctrl and/or Alt, optional Shift, and one key.
+
+    The Windows key and F12 are refused because Windows reserves them.
+    """
+    *mods, key = text.split("+")
+    upper = [m.upper() for m in mods]
+    return (bool(mods) and len(set(upper)) == len(upper) and set(upper) <= {"CTRL", "ALT", "SHIFT"}
+            and bool({"CTRL", "ALT"} & set(upper)) and HOTKEY_KEY.match(key) is not None)
 
 
 class ConfigError(ValueError):
@@ -176,8 +186,9 @@ def _validate(data: dict[str, Any]) -> None:
     ui = data["ui"]
     if ui["frontend"] not in UI_FRONTENDS:
         raise ConfigError(f"ui.frontend must be one of {', '.join(UI_FRONTENDS)}")
-    if not isinstance(ui["hotkey"], str) or not HOTKEY.match(ui["hotkey"]):
-        raise ConfigError("ui.hotkey must look like Ctrl+Alt+Space: modifiers (Ctrl, Alt, Shift, Win) and one key")
+    if not isinstance(ui["hotkey"], str) or not valid_hotkey(ui["hotkey"]):
+        raise ConfigError("ui.hotkey must look like Ctrl+Alt+Space:"
+                          " Ctrl and/or Alt, optionally Shift, and one key (not the Windows key or F12)")
     if not isinstance(data["history"]["enabled"], bool):
         raise ConfigError("history.enabled must be true or false")
     if not isinstance(data["pricing"], dict):
