@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.Collections.Specialized;
+using System.Globalization;
+using Guilda.Ui.Client;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.Graphics;
+using Windows.System;
+
+namespace Guilda.Ui.Shell;
+
+/// <summary>The floating chat window. Closing hides it; the shortcut and the tray icon bring it back.</summary>
+public sealed partial class MainWindow : Window
+{
+    private bool _quitting;
+    private string? _provider;
+    private bool _filling;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        AppWindow.Closing += (_, e) =>
+        {
+            if (!_quitting)
+            {
+                e.Cancel = true;
+                AppWindow.Hide();
+            }
+        };
+        var scale = NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        AppWindow.Resize(new SizeInt32((int)(560 * scale), (int)(760 * scale)));
+        var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
+        escape.Invoked += (_, e) =>
+        {
+            AppWindow.Hide();
+            e.Handled = true;
+        };
+        Root.KeyboardAccelerators.Add(escape);
+    }
+
+    public ChatViewModel? ViewModel { get; private set; }
+
+    public bool IsShown => AppWindow.IsVisible;
+
+    public void ShowAndFocus()
+    {
+        AppWindow.Show();
+        Activate();
+        NativeMethods.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        Input.Focus(FocusState.Programmatic);
+    }
+
+    public void Toggle()
+    {
+        if (IsShown)
+        {
+            AppWindow.Hide();
+        }
+        else
+        {
+            ShowAndFocus();
+        }
+    }
+
+    public void Quit()
+    {
+        _quitting = true;
+        Close();
+    }
+
+    /// <summary>Use a new connection's session (first start, or after the daemon was restarted).</summary>
+    public async Task AttachAsync(ChatViewModel viewModel, InitializeResult info)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+        ArgumentNullException.ThrowIfNull(info);
+        if (ViewModel is not null)
+        {
+            ViewModel.Items.CollectionChanged -= OnItemsChanged;
+            ViewModel.PropertyChanged -= OnViewModelChanged;
+        }
+        ViewModel = viewModel;
+        viewModel.Items.CollectionChanged += OnItemsChanged;
+        viewModel.PropertyChanged += OnViewModelChanged;
+        _filling = true;
+        ProviderBox.Items.Clear();
+        foreach (var provider in info.Providers.Where(p => p.Model is not null))
+        {
+            ProviderBox.Items.Add(provider.Name);
+        }
+        _provider ??= info.Providers.FirstOrDefault(p => p.Default)?.Name;
+        ProviderBox.SelectedItem = _provider;
+        _filling = false;
+        UndoSystemItem.IsEnabled = info.Privileged;
+        Bindings.Update();
+        UpdateSendButton();
+        await viewModel.OpenAsync(new SessionOpenParams(Provider: _provider)).ConfigureAwait(true);
+    }
+
+    public void ShowProblem(string text)
+    {
+        StatusText.Text = text;
+        ViewModel?.Items.Add(new Notice(text, true));
+    }
+
+    private void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (ViewModel is { Items.Count: > 0 } vm)
+        {
+            ItemsList.ScrollIntoView(vm.Items[^1]);
+        }
+    }
+
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ChatViewModel.IsBusy) or nameof(ChatViewModel.Connected))
+        {
+            UpdateSendButton();
+        }
+    }
+
+    private void UpdateSendButton()
+    {
+        SendButton.Content = ViewModel?.IsBusy == true ? "Stop" : "Send";
+        SendButton.IsEnabled = ViewModel?.Connected == true;
+    }
+
+    private async Task SendAsync()
+    {
+        if (ViewModel is null)
+        {
+            return;
+        }
+        if (ViewModel.IsBusy)
+        {
+            await ViewModel.CancelAsync().ConfigureAwait(true);
+            return;
+        }
+        var text = Input.Text.Trim();
+        if (await ViewModel.SendAsync(text).ConfigureAwait(true))
+        {
+            Input.Text = "";
+        }
+    }
+
+    private async void Send_Click(object sender, RoutedEventArgs e) => await SendAsync().ConfigureAwait(true);
+
+    private async void Input_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter)
+        {
+            return;
+        }
+        var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift);
+        if (shift.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+        {
+            return; // a new line
+        }
+        e.Handled = true;
+        await SendAsync().ConfigureAwait(true);
+    }
+
+    private async void Approve_Click(object sender, RoutedEventArgs e) => await AnswerAsync(sender, true).ConfigureAwait(true);
+
+    private async void Reject_Click(object sender, RoutedEventArgs e) => await AnswerAsync(sender, false).ConfigureAwait(true);
+
+    private async Task AnswerAsync(object sender, bool approved)
+    {
+        if (ViewModel is not null && sender is FrameworkElement { Tag: ApprovalPrompt prompt })
+        {
+            await ViewModel.RespondAsync(prompt, approved).ConfigureAwait(true);
+        }
+    }
+
+    private async void NewChat_Click(object sender, RoutedEventArgs e) => await NewChatAsync(save: true).ConfigureAwait(true);
+
+    private async void NewPrivateChat_Click(object sender, RoutedEventArgs e) => await NewChatAsync(save: false).ConfigureAwait(true);
+
+    public async Task NewChatAsync(bool save)
+    {
+        if (ViewModel is not null)
+        {
+            await ViewModel.OpenAsync(new SessionOpenParams(Provider: _provider, Save: save)).ConfigureAwait(true);
+        }
+    }
+
+    private async void Provider_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || ProviderBox.SelectedItem is not string name || name == _provider)
+        {
+            return;
+        }
+        _provider = name;
+        await NewChatAsync(save: true).ConfigureAwait(true);
+    }
+
+    private async void HistoryMenu_Opening(object sender, object e)
+    {
+        HistoryMenu.Items.Clear();
+        if (ViewModel is not { } vm)
+        {
+            return;
+        }
+        HistoryListResult list;
+        try
+        {
+            list = await ViewModelClient().ListHistoryAsync().ConfigureAwait(true);
+        }
+        catch (Exception exc) when (exc is RpcException or IOException)
+        {
+            HistoryMenu.Items.Add(new MenuFlyoutItem { Text = exc.Message, IsEnabled = false });
+            return;
+        }
+        if (list.Conversations.Count == 0)
+        {
+            HistoryMenu.Items.Add(new MenuFlyoutItem { Text = "No saved conversations", IsEnabled = false });
+            return;
+        }
+        foreach (var conversation in list.Conversations.Take(20))
+        {
+            var when = DateTimeOffset.TryParse(conversation.Updated, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
+                ? t.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) : "";
+            var item = new MenuFlyoutItem
+            {
+                Text = $"{(conversation.Title.Length > 0 ? conversation.Title : "(untitled)")}  ·  {when}",
+                IsEnabled = conversation.Readable,
+            };
+            var id = conversation.Id;
+            item.Click += async (_, _) =>
+                await vm.OpenAsync(new SessionOpenParams(ConversationId: id)).ConfigureAwait(true);
+            HistoryMenu.Items.Add(item);
+        }
+        HistoryMenu.Items.Add(new MenuFlyoutSeparator());
+        if (vm.ConversationId is { } current)
+        {
+            var deleteThis = new MenuFlyoutItem { Text = "Delete this conversation" };
+            deleteThis.Click += async (_, _) => await DeleteAsync(current).ConfigureAwait(true);
+            HistoryMenu.Items.Add(deleteThis);
+        }
+        var deleteAll = new MenuFlyoutItem { Text = "Delete all history…" };
+        deleteAll.Click += async (_, _) => await DeleteAsync(null).ConfigureAwait(true);
+        HistoryMenu.Items.Add(deleteAll);
+    }
+
+    private static CoreClient ViewModelClient() => App.Current.Client ?? throw new IOException("guilda-core is not connected");
+
+    private async Task DeleteAsync(string? conversationId)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = conversationId is null ? "Delete all saved conversations?" : "Delete this conversation?",
+            Content = "This cannot be undone.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+        try
+        {
+            var client = ViewModelClient();
+            var result = conversationId is null
+                ? await client.DeleteAllHistoryAsync().ConfigureAwait(true)
+                : await client.DeleteConversationAsync(conversationId).ConfigureAwait(true);
+            ViewModel?.Items.Add(new Notice($"Deleted {result.Deleted} conversation(s).", false));
+            if (conversationId is not null || ViewModel?.ConversationId is not null)
+            {
+                await NewChatAsync(save: true).ConfigureAwait(true);
+            }
+        }
+        catch (Exception exc) when (exc is RpcException or IOException)
+        {
+            ViewModel?.Items.Add(new Notice(exc.Message, true));
+        }
+    }
+
+    private async void UndoUser_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not null)
+        {
+            await ViewModel.UndoAsync(UndoScope.User).ConfigureAwait(true);
+        }
+    }
+
+    private async void UndoSystem_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not null)
+        {
+            ViewModel.Items.Add(new Notice("Confirm the undo in the GuildaPrivSvc dialog…", false));
+            await ViewModel.UndoAsync(UndoScope.System).ConfigureAwait(true);
+        }
+    }
+
+    private void Hide_Click(object sender, RoutedEventArgs e) => AppWindow.Hide();
+}

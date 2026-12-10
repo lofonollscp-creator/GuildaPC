@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Test names read as sentences: underscores are intended.
+[*.cs]
+dotnet_diagnostic.CA1707.severity = none

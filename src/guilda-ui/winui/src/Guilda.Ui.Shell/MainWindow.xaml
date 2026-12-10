@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Window
+    x:Class="Guilda.Ui.Shell.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:client="using:Guilda.Ui.Client"
+    xmlns:local="using:Guilda.Ui.Shell"
+    Title="GuildaOS">
+
+    <Grid x:Name="Root" Padding="12" RowSpacing="8">
+        <Grid.Resources>
+            <DataTemplate x:Key="UserTemplate" x:DataType="client:UserMessage">
+                <Border HorizontalAlignment="Right" MaxWidth="440" Padding="10,6" CornerRadius="8"
+                        Background="{ThemeResource AccentFillColorDefaultBrush}">
+                    <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="AssistantTemplate" x:DataType="client:AssistantMessage">
+                <TextBlock Text="{x:Bind Text, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+            </DataTemplate>
+            <DataTemplate x:Key="ToolTemplate" x:DataType="client:ToolCall">
+                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Expander.Header>
+                        <TextBlock>
+                            <Run Text="Tool " /><Run Text="{x:Bind Name}" FontWeight="SemiBold" />
+                            <Run Text=" · " /><Run Text="{x:Bind Decision}" />
+                        </TextBlock>
+                    </Expander.Header>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{x:Bind Input}" FontFamily="Consolas" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        <TextBlock Text="{x:Bind Result, Mode=OneWay}" FontFamily="Consolas" TextWrapping="Wrap"
+                                   IsTextSelectionEnabled="True" />
+                    </StackPanel>
+                </Expander>
+            </DataTemplate>
+            <DataTemplate x:Key="ApprovalTemplate" x:DataType="client:ApprovalPrompt">
+                <Border Padding="12" CornerRadius="8" BorderThickness="1"
+                        BorderBrush="{ThemeResource SystemFillColorCautionBrush}">
+                    <StackPanel Spacing="8">
+                        <TextBlock FontWeight="SemiBold" TextWrapping="Wrap">
+                            <Run Text="Approval needed · " /><Run Text="{x:Bind Tier}" />
+                            <Run Text=" · " /><Run Text="{x:Bind Tool}" />
+                        </TextBlock>
+                        <TextBlock Text="{x:Bind Reason}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        <TextBlock Text="{x:Bind Input}" FontFamily="Consolas" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        <TextBlock Visibility="{x:Bind IsSystemChange}" Opacity="0.8" TextWrapping="Wrap"
+                                   Text="GuildaPrivSvc will ask you once more in its own Windows dialog." />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Approve" Click="Approve_Click" Tag="{x:Bind}"
+                                    IsEnabled="{x:Bind IsPending, Mode=OneWay}" />
+                            <Button Content="Reject" Click="Reject_Click" Tag="{x:Bind}"
+                                    IsEnabled="{x:Bind IsPending, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind Outcome, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.8" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="NoticeTemplate" x:DataType="client:Notice">
+                <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" Opacity="0.75" FontStyle="Italic"
+                           IsTextSelectionEnabled="True" />
+            </DataTemplate>
+            <local:ChatTemplateSelector x:Key="ItemSelector"
+                                        User="{StaticResource UserTemplate}"
+                                        Assistant="{StaticResource AssistantTemplate}"
+                                        Tool="{StaticResource ToolTemplate}"
+                                        Approval="{StaticResource ApprovalTemplate}"
+                                        Notice="{StaticResource NoticeTemplate}" />
+        </Grid.Resources>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="ProviderBox" MinWidth="160" PlaceholderText="Provider"
+                      ToolTipService.ToolTip="Provider for new chats" SelectionChanged="Provider_SelectionChanged" />
+            <Button Grid.Column="1" Content="New" ToolTipService.ToolTip="New chat">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="New chat" Click="NewChat_Click" />
+                        <MenuFlyoutItem Text="New private chat (not saved)" Click="NewPrivateChat_Click" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Button Grid.Column="2" Content="History">
+                <Button.Flyout>
+                    <MenuFlyout x:Name="HistoryMenu" Opening="HistoryMenu_Opening" />
+                </Button.Flyout>
+            </Button>
+            <Button Grid.Column="3" Content="Undo">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Undo the last file change" Click="UndoUser_Click" />
+                        <MenuFlyoutItem x:Name="UndoSystemItem" Text="Undo the last system change" Click="UndoSystem_Click" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Button Grid.Column="4" Content="Hide" Click="Hide_Click" ToolTipService.ToolTip="Hide (Esc)" />
+        </Grid>
+
+        <ListView x:Name="ItemsList" Grid.Row="1" SelectionMode="None"
+                  ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                  ItemTemplateSelector="{StaticResource ItemSelector}">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="4,6" />
+                </Style>
+            </ListView.ItemContainerStyle>
+        </ListView>
+
+        <Grid Grid.Row="2" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="Input" PlaceholderText="Ask GuildaOS… (Enter sends, Shift+Enter for a new line)"
+                     AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" PreviewKeyDown="Input_PreviewKeyDown" />
+            <Button x:Name="SendButton" Grid.Column="1" Content="Send" VerticalAlignment="Bottom" Click="Send_Click" />
+        </Grid>
+
+        <TextBlock x:Name="StatusText" Grid.Row="3" Opacity="0.7" TextTrimming="CharacterEllipsis"
+                   Text="{x:Bind ViewModel.Status, Mode=OneWay}" />
+    </Grid>
+</Window>

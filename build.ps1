@@ -4,7 +4,8 @@
     GuildaOS build/test entry point (cross-platform PowerShell 7).
 .PARAMETER Task
     Lint  : PSScriptAnalyzer on all PowerShell, shellcheck on all shell scripts, SPDX header check.
-    Test  : Pester unit tests, pytest, dotnet test (GuildaPrivSvc, with its coverage gate) and shell tests.
+    Test  : Pester unit tests, pytest, dotnet test (GuildaPrivSvc and the UI client, with coverage gates),
+            the WinUI shell build (Windows) and shell tests.
     All   : Lint then Test (default).
 .PARAMETER CI
     Writes NUnit XML test results to TestResults/ and fails on any finding.
@@ -119,23 +120,34 @@ function Invoke-Test {
     Write-Host '== pytest (Python packages)' -ForegroundColor Cyan
     Invoke-PythonPackage -Module pytest -Arguments @('-q')
 
-    Write-Host '== dotnet test (GuildaPrivSvc, coverage gate 90 %)' -ForegroundColor Cyan
-    $solution = Join-Path $root 'src/guilda-privsvc/Guilda.PrivSvc.slnx'
+    Write-Host '== dotnet test (GuildaPrivSvc and the UI client, coverage gate 90 %)' -ForegroundColor Cyan
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
         if ($script:CIMode) { $failures.Add('dotnet not installed') } else { Write-Warning 'dotnet SDK 10 not installed; skipping' }
     } else {
         $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
         $env:DOTNET_NOLOGO = '1'
-        # From the solution folder, so its global.json picks the SDK 10 band and the testing platform runner.
-        Push-Location (Split-Path -Parent $solution)
-        try {
-            & dotnet --version
-            # Build everything, the Windows host included (warnings are errors), then test the core.
-            & dotnet build $solution
-            if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet build: exit $LASTEXITCODE") }
-            & dotnet test --solution $solution
-            if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet test: exit $LASTEXITCODE") }
-        } finally { Pop-Location }
+        foreach ($solution in @('src/guilda-privsvc/Guilda.PrivSvc.slnx', 'src/guilda-ui/winui/Guilda.Ui.slnx')) {
+            $path = Join-Path $root $solution
+            # From the solution folder, so its global.json picks the SDK 10 band and the testing platform runner.
+            Push-Location (Split-Path -Parent $path)
+            try {
+                & dotnet --version
+                # Build everything (warnings are errors), then run the tests with their coverage gates.
+                & dotnet build $path
+                if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet build $($solution): exit $LASTEXITCODE") }
+                & dotnet test --solution $path
+                if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet test $($solution): exit $LASTEXITCODE") }
+            } finally { Pop-Location }
+        }
+        if ($IsWindows) {
+            # The WinUI 3 shell needs the Windows-only XAML compiler.
+            Write-Host '== dotnet build (WinUI shell, x64)' -ForegroundColor Cyan
+            Push-Location (Join-Path $root 'src/guilda-ui/winui')
+            try {
+                & dotnet build 'src/Guilda.Ui.Shell/Guilda.Ui.Shell.csproj' -c Release -p:Platform=x64
+                if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet build WinUI shell: exit $LASTEXITCODE") }
+            } finally { Pop-Location }
+        }
     }
 
     Write-Host '== shell tests' -ForegroundColor Cyan

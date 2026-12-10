@@ -1,0 +1,9 @@
+<Solution>
+  <!-- The WinUI shell (src/Guilda.Ui.Shell) builds only on Windows; build.ps1 builds it there separately. -->
+  <Folder Name="/src/">
+    <Project Path="src/Guilda.Ui.Client/Guilda.Ui.Client.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Guilda.Ui.Client.Tests/Guilda.Ui.Client.Tests.csproj" />
+  </Folder>
+</Solution>
