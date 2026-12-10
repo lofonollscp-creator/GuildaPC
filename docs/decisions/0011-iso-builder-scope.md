@@ -21,3 +21,18 @@
 
 - Current servicing order for checkpoint cumulative updates and the .NET update (spec 9.4 ⚠️).
 - Which ADK release matches 26H2 and whether `oscdimg` changed with the 2023-signed boot media.
+
+## Addendum (2026-12-10, implementation)
+
+- **First-run hook: `FirstLogonCommands` instead of `SetupComplete.cmd`.** Windows skips
+  `SetupComplete.cmd` when an OEM product key is used, which is the normal case on a physical PC with
+  a firmware key. `autounattend.xml` therefore gets two `FirstLogonCommands`: install the PowerShell 7
+  MSI injected at `%ProgramData%\GuildaOS\setup` (Microsoft signature checked at build time), then run
+  `Invoke-GuildaProvision.ps1 -Profile <name>`. They run once, elevated, at the first administrator
+  sign-in; output goes to `%ProgramData%\GuildaOS\logs`. Interactive ISOs (no unattend) leave the
+  layer in place for a manual run.
+- **Default-user hive not edited** (spec 9, stage 06): per-user settings are applied by the engine at
+  first sign-in, so the image keeps one source of truth (the profile) and stays undoable.
+- **Safety net:** if a stage fails while `install.wim` is mounted, the runner unmounts it with
+  `-Discard`; `build.json` records each stage; `-Resume -From N` continues a build (not at or before
+  stage 07 for unattended builds, which would need the password again).

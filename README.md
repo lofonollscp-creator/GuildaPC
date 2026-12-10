@@ -16,7 +16,8 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 | **W0** | Repository, ADRs, ⚠️ verification, reproducible test VMs (Hyper-V + QEMU/KVM) | ✅ code done · ⏳ VM run on the owner's machine |
 | **W1** | Provisioning engine with journal/undo, `base` profile (privacy, Copilot/Recall off, branding), autounattend | ✅ code done · ⏳ VM acceptance |
 | **W2** | Software profiles (essentials, web, office, dev, full): Brave, Chrome, VS Code (telemetry off by policy), Claude Desktop/Code, Microsoft 365 Apps, toolchains, WSL2 | ✅ code done · ⏳ VM acceptance |
-| W3–W10 | ISO builder, AI core, privileged service, UI, MCP, pentest, self-modification, release | — |
+| **W3** | Local ISO builder: verified official ISO → integrated updates, conservative debloat, GuildaOS layer, `autounattend.xml`, hybrid BIOS+UEFI ISO ([guide](docs/user/en/builder.md)) | ✅ code done · ⏳ VM acceptance |
+| W4–W10 | AI core, privileged service, UI, MCP, pentest, self-modification, release | — |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
 Operational summary for AI agents: [`CLAUDE.md`](CLAUDE.md).
@@ -29,7 +30,7 @@ learning/        measurable experiments (metrics scripts and results)
 tools/vm/        reproducible test VMs: hyperv/ (PowerShell module) and qemu/ (bash)
 tools/common/    shared PowerShell helpers (logging, hash verification)
 tools/software/  winget id checker and DSC v3 exporter for the software profiles
-builder/         (W3) local ISO builder; manifests/ holds expected official ISO hashes
+builder/         (W3) local ISO builder: New-GuildaIso.ps1, stages/01..10, manifests/ (ISO hashes, updates)
 provisioning/    (W1) post-install layer applied to official Windows 11
 src/             (W4+) guilda-core, guilda-privsvc, guilda-ui, guilda-cli, guilda-mcp
 tests/           Pester and shell tests
@@ -74,6 +75,18 @@ Guides: [es](docs/user/es/provisioning.md) · [en](docs/user/en/provisioning.md)
 ```
 
 Guides: [es](docs/user/es/software.md) · [en](docs/user/en/software.md).
+
+## Building a local ISO (W3)
+
+Needs the Windows ADK (Deployment Tools), your official Windows 11 ISO and the PowerShell 7 x64 MSI.
+The ISO stays on your machine; test it in a VM first.
+
+```powershell
+.\builder\New-GuildaIso.ps1 -IsoPath D:\iso\win11.iso -ExpectedSha256 <sha256> -ImageName 'Windows 11 Pro' `
+    -PowerShellMsiPath D:\dl\PowerShell-7.x.y-win-x64.msi -WhatIf
+```
+
+Guides: [es](docs/user/es/builder.md) · [en](docs/user/en/builder.md).
 
 ## Development
 

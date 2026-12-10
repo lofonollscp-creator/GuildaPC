@@ -64,3 +64,4 @@ pwsh ./build.ps1 -Task Test
 | Software profiles / winget id check | `provisioning/profiles/{essentials,web,office,dev,full}.psd1`, `tools/software/` |
 | Unattended install generator | `provisioning/unattend/` |
 | Branding sources / generated assets | `provisioning/branding/` (`tools/branding/build_assets.py`) |
+| ISO builder (stages, update manifest, drivers) | `builder/New-GuildaIso.ps1`, `builder/stages/`, `builder/manifests/updates.json`, `builder/drivers/` (ADR-0011) |

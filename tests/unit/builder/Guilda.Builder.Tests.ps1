@@ -61,7 +61,7 @@ BeforeAll {
         Mock -ModuleName Guilda.Builder Get-GuildaWimImage { @([pscustomobject]@{ Index = 1; Name = 'Windows 11 Home' }, [pscustomobject]@{ Index = 6; Name = 'Windows 11 Pro' }) }
         Mock -ModuleName Guilda.Builder Export-GuildaWimImage { $script:Calls.Add("export:$SourceIndex"); Set-Content -LiteralPath $DestinationImagePath -Value 'exported wim' }
         Mock -ModuleName Guilda.Builder Mount-GuildaWim { $script:Calls.Add("mount-wim:$Index"); $null = New-Item -ItemType Directory -Path $MountDir -Force }
-        Mock -ModuleName Guilda.Builder Dismount-GuildaWim { $script:Calls.Add($(if ($Save) { 'dismount-save' } else { 'dismount-discard' })) }
+        Mock -ModuleName Guilda.Builder Dismount-GuildaWim { $script:Calls.Add($(if ($PSBoundParameters['Save']) { 'dismount-save' } else { 'dismount-discard' })) }
         Mock -ModuleName Guilda.Builder Save-GuildaDownload {
             $script:Calls.Add("download:$(Split-Path -Leaf $Destination)")
             $null = New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force
@@ -104,7 +104,7 @@ BeforeAll {
         $ctx
     }
 
-    function script:Set-Updates {
+    function script:Set-TestUpdateManifest {
         param([hashtable]$Context, [object[]]$Updates)
         foreach ($u in $Updates) { $script:Payloads[$u.url] = "payload-$($u.kb)" }
         Write-UpdateManifest -Path $Context.UpdatesManifestPath -Updates $Updates
@@ -232,7 +232,7 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
 
     It 'builds the ISO end to end' {
         $ctx = New-TestContext -WithUnattend
-        Set-Updates -Context $ctx -Updates @((New-Update KB5043080 Checkpoint 10), (New-Update KB5072033 LCU 20), (New-Update KB5071111 DotNet 30))
+        Set-TestUpdateManifest -Context $ctx -Updates @((New-Update KB5043080 Checkpoint 10), (New-Update KB5072033 LCU 20), (New-Update KB5071111 DotNet 30))
         $r = Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot
 
         $r.status | Should -Be 'Succeeded'
@@ -282,7 +282,7 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
 
     It 'skips updates when the manifest has none for this version and the unattend file when not asked' {
         $ctx = New-TestContext
-        Set-Updates -Context $ctx -Updates @((New-Update KB5072033 LCU 20 -Version '25H2'))
+        Set-TestUpdateManifest -Context $ctx -Updates @((New-Update KB5072033 LCU 20 -Version '25H2'))
         $r = Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot
         ($r.stages | Where-Object { $_.stage -eq '04-updates' }).status | Should -Be 'Skipped'
         ($r.stages | Where-Object { $_.stage -eq '07-unattend' }).status | Should -Be 'Skipped'
@@ -302,7 +302,7 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
 
     It 'discards the mounted image when a later stage fails' {
         $ctx = New-TestContext
-        Set-Updates -Context $ctx -Updates @((New-Update KB5072033 LCU 20))
+        Set-TestUpdateManifest -Context $ctx -Updates @((New-Update KB5072033 LCU 20))
         Mock -ModuleName Guilda.Builder Add-GuildaImagePackage { throw 'DISM error 0x800f081f' }
         { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot } | Should -Throw '*0x800f081f*'
         $script:Calls | Should -Contain 'dismount-discard'
@@ -316,7 +316,7 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
     It 'refuses an update whose hash does not match, and deletes it' {
         $ctx = New-TestContext
         $u = New-Update KB5072033 LCU 20
-        Set-Updates -Context $ctx -Updates @($u)
+        Set-TestUpdateManifest -Context $ctx -Updates @($u)
         $script:Payloads[$u.url] = 'tampered'
         { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot } | Should -Throw '*SHA-256 mismatch*'
         Get-ChildItem -LiteralPath $ctx.UpdatesDir -Recurse -File | Should -BeNullOrEmpty
@@ -325,7 +325,7 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
 
     It 'refuses an update without a Microsoft signature' {
         $ctx = New-TestContext
-        Set-Updates -Context $ctx -Updates @((New-Update KB5072033 LCU 20))
+        Set-TestUpdateManifest -Context $ctx -Updates @((New-Update KB5072033 LCU 20))
         Mock -ModuleName Guilda.Builder Test-GuildaMicrosoftSignature { $Path -notlike '*.msu' }
         { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot } | Should -Throw '*Microsoft signature*'
     }
@@ -333,7 +333,7 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
     It 'reuses a cached update instead of downloading it again' {
         $ctx = New-TestContext
         $u = New-Update KB5072033 LCU 20
-        Set-Updates -Context $ctx -Updates @($u)
+        Set-TestUpdateManifest -Context $ctx -Updates @($u)
         $cached = Join-Path $ctx.UpdatesDir "26H2/lcu/$($u.fileName)"
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $cached) -Force
         [IO.File]::WriteAllText($cached, "payload-$($u.kb)")
