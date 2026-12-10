@@ -277,10 +277,10 @@ Describe 'Upgrade path (downgrade and publisher pinning)' {
 BeforeDiscovery {
     # The lock checker needs Python with 'packaging' (pytest brings it); without it those tests are skipped.
     $py = @('python3', 'python') | ForEach-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
-    $HasPackaging = $false
+    $script:HasPackaging = $false
     if ($py) {
         & $py.Source -c 'import packaging' 2>$null
-        $HasPackaging = $LASTEXITCODE -eq 0
+        $script:HasPackaging = $LASTEXITCODE -eq 0
     }
 }
 
@@ -302,16 +302,16 @@ Describe 'Wheelhouse hash lock' {
         }
         $script:Good = "# target: cpython 3.14 win_amd64`nkeyring==25.7.0 \`n    --hash=sha256:$('a' * 64)`npywin32-ctypes==0.2.3 \`n    --hash=sha256:$('b' * 64)"
     }
-    It 'the committed lock covers every runtime dependency, pinned and hashed' -Skip:(-not $HasPackaging) {
+    It 'the committed lock covers every runtime dependency, pinned and hashed' -Skip:(-not $script:HasPackaging) {
         $out = & $Python.Source $Checker 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($out -join "`n")
         "$out" | Should -BeLike '*target cpython 3.14 win_amd64*'
     }
-    It 'passes a consistent lock' -Skip:(-not $HasPackaging) {
+    It 'passes a consistent lock' -Skip:(-not $script:HasPackaging) {
         & $Python.Source $Checker --root (New-LockRoot -Lock $Good) *> $null
         $LASTEXITCODE | Should -Be 0
     }
-    It 'refuses <case>' -Skip:(-not $HasPackaging) -ForEach @(
+    It 'refuses <case>' -Skip:(-not $script:HasPackaging) -ForEach @(
         @{ case = 'a package without a hash'; lock = "# target: cpython 3.14 win_amd64`nkeyring==25.7.0"; deps = '"keyring>=25.7,<26"'; err = '*keyring: no --hash*' }
         @{ case = 'an unpinned package'; lock = "# target: cpython 3.14 win_amd64`nkeyring>=25 --hash=sha256:$('a' * 64)"; deps = '"keyring>=25.7,<26"'; err = '*not pinned*' }
         @{ case = 'a missing dependency'; lock = "# target: cpython 3.14 win_amd64`nkeyring==25.7.0 --hash=sha256:$('a' * 64)"; deps = '"keyring>=25.7,<26", "mcp>=2.3,<3"'; err = '*mcp*not in the lock*' }
