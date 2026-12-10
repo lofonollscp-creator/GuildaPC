@@ -39,9 +39,9 @@ public sealed class RpcConnectionTests
         var (client, server) = DuplexStream.Pair();
         var connection = new RpcConnection(client);
         var got = new List<string>();
-        Exception? closedWith = new InvalidOperationException("not closed");
+        var closed = new TaskCompletionSource<Exception?>();
         connection.NotificationReceived += (m, _) => got.Add(m);
-        connection.Closed += e => closedWith = e;
+        connection.Closed += e => closed.TrySetResult(e);
         connection.Start();
         connection.Start(); // idempotent
         var pending = connection.CallAsync("slow", new EmptyParams(), Ct);
@@ -50,7 +50,8 @@ public sealed class RpcConnectionTests
         await server.DisposeAsync();
         await Assert.ThrowsAsync<IOException>(() => pending);
         Assert.Equal(["turn.text", "no.params"], got);
-        Assert.Null(closedWith);
+        // Pending calls fail first, then Closed is raised: wait for it rather than race it.
+        Assert.Null(await closed.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct));
         Assert.True(connection.IsClosed);
         await Assert.ThrowsAsync<IOException>(() => connection.CallAsync("late", new EmptyParams(), Ct));
         await connection.DisposeAsync();
