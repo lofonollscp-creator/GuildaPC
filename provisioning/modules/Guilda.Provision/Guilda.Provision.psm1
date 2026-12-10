@@ -21,7 +21,7 @@ Import-Module (Join-Path $PSScriptRoot '../../../tools/common/Guilda.Common.psm1
 $script:Component = 'provision'
 $script:DefaultHiveMount = 'GuildaDefaultUser'
 $script:IdPattern = '^[a-z0-9][a-z0-9.-]{1,79}$'
-$script:SupportedTypes = 'Registry', 'AppxPackage', 'OptionalFeature', 'File', 'LanguagePack', 'WinGetPackage', 'OfficeC2R', 'WslDistribution'
+$script:SupportedTypes = 'Registry', 'AppxPackage', 'OptionalFeature', 'File', 'LanguagePack', 'WinGetPackage', 'OfficeC2R', 'WslDistribution', 'PowerShellModule'
 $script:OfficeProducts = 'O365ProPlusRetail', 'O365BusinessRetail', 'O365HomePremRetail'
 $script:OfficeChannels = 'Current', 'MonthlyEnterprise', 'SemiAnnual'
 $script:OfficeApps = 'Access', 'Bing', 'Excel', 'Groove', 'Lync', 'OneDrive', 'OneNote', 'Outlook', 'OutlookForWindows', 'PowerPoint', 'Publisher', 'Teams', 'Word'
@@ -466,6 +466,11 @@ function Test-GuildaSettingDefinition {
             & $require 'Distribution'
             if ($Setting.Distribution -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$') { throw "${Source}/${id}: invalid Distribution name." }
         }
+        'PowerShellModule' {
+            # Added by Get-GuildaLocalPackage for a local package's module (W9); installed for all users.
+            & $require 'Name', 'SourceRoot'
+            if ($Setting.Name -cnotmatch '^Guilda\.Local\.[A-Z][A-Za-z0-9]{1,39}$') { throw "${Source}/${id}: only local package modules (Guilda.Local.*) are installed this way." }
+        }
     }
     if ($Setting.ContainsKey('Optional') -and $Setting.Optional -isnot [bool]) { throw "${Source}/${id}: Optional must be `$true or `$false." }
 }
@@ -548,6 +553,7 @@ function Get-GuildaSettingTarget {
         'WinGetPackage' { return , @{ Label = "winget:$($Setting.PackageId)" } }
         'OfficeC2R' { return , @{ Label = "office:$($Setting.ProductId)" } }
         'WslDistribution' { return , @{ Label = "wsl:$($Setting.Distribution)" } }
+        'PowerShellModule' { return , @{ Label = "module:$($Setting.Name)" } }
     }
 }
 
@@ -610,7 +616,8 @@ function Invoke-GuildaSettingTarget {
             $result.Action = 'Changed'; $result.Message = 'Downloaded from Windows Update; change the display language in Settings > Time & language.'
         }
         'File' {
-            $src = Join-Path $ProvisioningRoot $Setting.Source
+            # Local packages (W9) keep their files next to package.psd1.
+            $src = Join-Path ($Setting['SourceRoot'] ?? $ProvisioningRoot) $Setting.Source
             if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "Source file not found: $src" }
             $dst = Expand-GuildaToken -Value $Setting.Destination -Tokens $Tokens
             $srcHash = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash
@@ -676,6 +683,33 @@ function Invoke-GuildaSettingTarget {
             $result.Action = 'Changed'
             $result.Message = "Open '$($Setting.Distribution)' once from Start to create your Linux user. A restart may be needed first if WSL was just installed."
         }
+        'PowerShellModule' {
+            # Both names are compared, so a manifest removed from the package is removed here too.
+            $files = @("$($Setting.Name).psm1", "$($Setting.Name).psd1")
+            $dst = Join-Path $Tokens.ModulesRoot $Setting.Name
+            $hashOf = { param($dir) ($files | ForEach-Object { $f = Join-Path $dir $_; if (Test-Path -LiteralPath $f) { "$_=" + (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash } else { "$_=-" } }) -join ';' }
+            $exists = Test-Path -LiteralPath $dst -PathType Container
+            $want = & $hashOf $Setting.SourceRoot
+            $have = if ($exists) { & $hashOf $dst } else { $null }
+            $result.Before = @{ Exists = $exists; Hash = $have; Backup = $null }
+            $result.After = @{ Exists = $true; Hash = $want }
+            $result.Destination = $dst
+            if ($have -eq $want) { return $result }
+            if (-not $Apply) { $result.Action = 'WouldChange'; return $result }
+            if ($exists -and $BackupDir) {
+                $backup = Join-Path $BackupDir "module-$($Setting.Name)"
+                Copy-Item -LiteralPath $dst -Destination $backup -Recurse -Force
+                $result.Before.Backup = $backup
+            }
+            if ($exists) { Remove-Item -LiteralPath $dst -Recurse -Force }
+            $null = New-Item -ItemType Directory -Path $dst -Force
+            foreach ($f in $files) {
+                $from = Join-Path $Setting.SourceRoot $f
+                if (Test-Path -LiteralPath $from -PathType Leaf) { Copy-Item -LiteralPath $from -Destination (Join-Path $dst $f) -Force }
+            }
+            $result.Action = 'Changed'
+            $result.Message = "Import-Module $($Setting.Name) in a new PowerShell 7 window."
+        }
     }
     $result
 }
@@ -698,6 +732,8 @@ function Invoke-GuildaProfile {
         [Parameter(Mandatory)][string]$StateRoot,
         [Parameter(Mandatory)][string]$ProvisioningRoot,
         [Parameter(Mandatory)][string]$GuildaData,
+        # Where local package modules are installed for all users (W9).
+        [string]$ModulesRoot = (Join-Path ($env:ProgramFiles ?? '/opt') 'PowerShell/Modules'),
         [string]$Edition = (Get-GuildaWindowsEdition),
         # Ids of Optional settings to include; '*' includes all of them.
         [string[]]$IncludeOptional = @(),
@@ -705,7 +741,7 @@ function Invoke-GuildaProfile {
     )
 
     $apply = $Mode -eq 'Apply'
-    $tokens = @{ GuildaData = $GuildaData; ProvisioningRoot = $ProvisioningRoot }
+    $tokens = @{ GuildaData = $GuildaData; ProvisioningRoot = $ProvisioningRoot; ModulesRoot = $ModulesRoot }
     $runDir = Join-Path $StateRoot "runs/$RunId"
     $backupDir = $null
     if ($apply) {
@@ -861,6 +897,10 @@ function Undo-GuildaProvisionRun {
                             if (-not (Test-Path -LiteralPath $setup)) { $setup = Get-GuildaOfficeSetup -Directory $dir -Confirm:$false }
                             Invoke-GuildaOfficeSetup -SetupPath $setup -ConfigurationPath $config -Confirm:$false
                         }
+                    }
+                    'PowerShellModule' {
+                        if (Test-Path -LiteralPath $e.Destination) { Remove-Item -LiteralPath $e.Destination -Recurse -Force }
+                        if ($e.Before.Exists -and $e.Before.Backup) { Copy-Item -LiteralPath $e.Before.Backup -Destination $e.Destination -Recurse -Force }
                     }
                     'WslDistribution' { $r.Action = 'Irreversible'; $r.Message = "Not removed automatically, it would delete its files. To remove it: wsl --unregister $($e.Name)" }
                 }
