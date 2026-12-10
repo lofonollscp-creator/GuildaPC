@@ -108,8 +108,8 @@ function Invoke-Native {
 }
 
 function Invoke-TauriTest {
-    # The Tauri chat window (ADR-0015): the Svelte front end (type check, Vitest with a coverage gate,
-    # build), then the Rust workspace (fmt, clippy, tests incl. the protocol conformance vectors).
+    # The Tauri chat window and the Explorer menu (ADR-0015): the Svelte front end (type check, Vitest with
+    # a coverage gate, build), then the Rust crates (fmt, clippy, tests incl. the protocol conformance vectors).
     Write-Host '== Tauri chat window (npm + cargo)' -ForegroundColor Cyan
     $missing = @('npm', 'cargo') | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
     if ($missing) {
@@ -124,12 +124,19 @@ function Invoke-TauriTest {
         Invoke-Native 'vitest' 'npm' @('test')
         Invoke-Native 'vite build' 'npm' @('run', 'build')
     } finally { Pop-Location }
-    Push-Location (Join-Path $root 'src/guilda-ui/tauri')
-    try {
-        Invoke-Native 'cargo fmt' 'cargo' @('fmt', '--all', '--check')
-        Invoke-Native 'cargo clippy' 'cargo' @('clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings')
-        Invoke-Native 'cargo test' 'cargo' @('test', '--workspace', '--locked')
-    } finally { Pop-Location }
+    # The Tauri workspace, then the Explorer menu's COM DLL (Windows-only code; elsewhere only its pure parts).
+    foreach ($crate in 'src/guilda-ui/tauri', 'src/guilda-ui/explorer') {
+        Push-Location (Join-Path $root $crate)
+        try {
+            Invoke-Native "cargo fmt ($crate)" 'cargo' @('fmt', '--all', '--check')
+            Invoke-Native "cargo clippy ($crate)" 'cargo' @('clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings')
+            Invoke-Native "cargo test ($crate)" 'cargo' @('test', '--workspace', '--locked')
+        } finally { Pop-Location }
+    }
+    if ($IsWindows) {
+        Push-Location (Join-Path $root 'src/guilda-ui/explorer')
+        try { Invoke-Native 'cargo build (guilda_explorer.dll)' 'cargo' @('build', '--release', '--locked') } finally { Pop-Location }
+    }
 }
 
 function Invoke-Test {

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "guilda-explorer"
+version = "0.8.0"
+edition = "2024"
+rust-version = "1.92"
+license = "GPL-3.0-or-later"
+description = "\"Ask Guilda\" in the Windows 11 File Explorer menu: an IExplorerCommand COM server (ADR-0015)"
+publish = false
+
+[lib]
+name = "guilda_explorer"
+# cdylib: the DLL the sparse package registers as a COM surrogate server; rlib: the unit tests.
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+] }
+windows-core = "0.101"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
