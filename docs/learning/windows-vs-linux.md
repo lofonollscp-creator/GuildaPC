@@ -1,0 +1,86 @@
+# Diario comparativo: Windows 11 vs Linux
+
+Tabla viva (spec §16.4). Se amplía en cada hito; la columna «Hito» indica dónde lo tocamos en la
+práctica. Linux = la edición Linux de GuildaOS (Ubuntu 26.04 + KDE Plasma) salvo que se diga otra cosa.
+
+## Arranque
+
+| Concepto | Windows 11 | Linux | Hito |
+|---|---|---|---|
+| Firmware | UEFI + Secure Boot (DB/KEK de Microsoft; CA 2023 desde 2026) | UEFI + Secure Boot vía `shim` (firmado por la CA UEFI de Microsoft) → GRUB | W0 |
+| Cadena | UEFI → `bootmgfw.efi` (Windows Boot Manager) → `winload.efi` → `ntoskrnl.exe` + HAL → `smss.exe` → `wininit.exe`/`csrss.exe` → `services.exe` + `winlogon.exe` | UEFI → `shimx64.efi` → `grubx64.efi` → `vmlinuz` + `initramfs` → `systemd` (PID 1) | W0 |
+| Configuración del arranque | BCD (almacén binario), `bcdedit` (en la lista «nunca» de la IA) | `/etc/default/grub` + `update-grub`, `/boot/grub/grub.cfg` | — |
+| Medición | TPM + Measured Boot, BitLocker sella con PCR 7/11 | TPM + `systemd-cryptenroll`, IMA | W0 (vTPM / swtpm) |
+| Tiempo de arranque | Evento 100 en `Microsoft-Windows-Diagnostics-Performance/Operational` | `systemd-analyze`, `systemd-analyze blame` | W0 métricas |
+
+## Servicios
+
+| Concepto | Windows 11 | Linux | Hito |
+|---|---|---|---|
+| Gestor | Service Control Manager (`services.exe`) | systemd | W5 |
+| Listar | `Get-Service`, `sc query` | `systemctl list-units --type=service` | W0 métricas |
+| Arranque automático | `StartType` Automatic / Delayed / Manual / Disabled | `systemctl enable/disable`, `WantedBy=` | W1 |
+| Cuentas | LocalSystem, LocalService, NetworkService, cuentas virtuales `NT SERVICE\<svc>`, gMSA | usuarios de sistema, `DynamicUser=` | W5 |
+| Restringir privilegios | `sc privs`, SID de servicio restringido | `CapabilityBoundingSet=`, `NoNewPrivileges=`, `ProtectSystem=` | W5 |
+| Tareas programadas | Programador de tareas (`Get-ScheduledTask`, `schtasks`) | systemd timers, cron | W0 métricas |
+
+## Configuración
+
+| Concepto | Windows 11 | Linux | Hito |
+|---|---|---|---|
+| Almacén | Registro (HKLM, HKCU, colmenas en `%SystemRoot%\System32\config`, `NTUSER.DAT`) | Ficheros de texto en `/etc`, dotfiles en `~` | W1 |
+| Política | Directivas de grupo (local: `gpedit.msc`, `LGPO.exe`), CSP/MDM | `/etc/*.d/` drop-ins, polkit rules, dconf locks | W1 |
+| Declarativo | WinGet Configuration sobre DSC v3 (YAML) | Ansible, ficheros en git, NixOS/`systemd-sysext` | W1 |
+| Usuario por defecto | Colmena `C:\Users\Default\NTUSER.DAT` (`reg load`) | `/etc/skel` | W3 |
+
+## Paquetes
+
+| Concepto | Windows 11 | Linux | Hito |
+|---|---|---|---|
+| Gestores | winget, MSI (Windows Installer), MSIX/Appx, Chocolatey, Scoop | apt/dpkg, snap, flatpak | W2 |
+| Repositorio | `winget source`, manifiestos con hash SHA-256 | `/etc/apt/sources.list.d/`, firmas GPG | W2 |
+| Aplicaciones del sistema | Appx aprovisionados (`Get-AppxProvisionedPackage`) | paquetes del metapaquete de escritorio | W0 métricas / W1 |
+| Componentes opcionales | `Get-WindowsOptionalFeature`, DISM | metapaquetes, `tasksel` | W1 |
+
+## Permisos
+
+| Concepto | Windows 11 | Linux | Hito |
+|---|---|---|---|
+| Identidad | SID, token de acceso (grupos + privilegios), niveles de integridad | UID/GID, grupos suplementarios, capabilities | W5 |
+| Ficheros | ACL NTFS (DACL/SACL, herencia), `icacls` | permisos rwx, ACL POSIX (`setfacl`), atributos | W5 |
+| Elevación | UAC (token filtrado → elevado), `runas`, `sudo` para Windows | `sudo`, polkit (`pkexec`) | W5 |
+| Política de elevación de GuildaOS | `GuildaPrivSvc` + named pipe con DACL | `guilda-privd` + polkit | W5 |
+
+## Sistemas de ficheros y snapshots
+
+| Concepto | Windows 11 | Linux | Hito |
+|---|---|---|---|
+| FS | NTFS (ReFS en Dev Drive) | ext4, btrfs | — |
+| Instantáneas | VSS (Volume Shadow Copy), Puntos de restauración | btrfs + snapper, LVM snapshots | W5 |
+| Snapshots de VM | Checkpoints de Hyper-V (incluyen vTPM) | Snapshots internos de qcow2 (+ VARS de UEFI y estado de swtpm aparte) | **W0** |
+| Enlaces especiales | junctions, symlinks, reparse points, alternate data streams | symlinks, hardlinks, bind mounts, xattrs | W5 (seguridad) |
+
+## Registros
+
+| Concepto | Windows 11 | Linux | Hito |
+|---|---|---|---|
+| Sistema | Registro de eventos (`.evtx`), `Get-WinEvent` | journald, `journalctl` | W5 |
+| Trazas | ETW (Event Tracing for Windows) | eBPF, `perf`, ftrace | — |
+| Logs de GuildaOS | JSON lines en `%ProgramData%\GuildaOS\logs` + canal EventLog propio | JSON lines en `/var/log/guildaos` + journald | W0 |
+
+## Aislamiento
+
+| Concepto | Windows 11 | Linux | Hito |
+|---|---|---|---|
+| Sandbox de apps | AppContainer, Windows Sandbox | namespaces, AppArmor, flatpak/bubblewrap | W8 |
+| Control de ejecución | WDAC (App Control for Business), AppLocker, Smart App Control | AppArmor, SELinux, IMA appraisal | W5/W10 |
+| Virtualización de seguridad | VBS, HVCI (integridad de memoria), Credential Guard | — (lockdown del kernel, IOMMU) | — |
+| Hipervisor | Hyper-V (tipo 1) | KVM | **W0** |
+
+## Controladores, shell y WSL
+
+| Concepto | Windows 11 | Linux | Hito |
+|---|---|---|---|
+| Drivers | `.sys` firmados por Microsoft (WHQL), `pnputil`, DISM `/Add-Driver` | módulos del kernel, DKMS, `modprobe` | W3 |
+| Shell | PowerShell 7 (objetos .NET), `cmd` | bash/zsh (texto) | todos |
+| Linux dentro / Windows dentro | WSL2 (VM ligera con kernel Linux real) | Wine, VM con KVM | W2/W8 |

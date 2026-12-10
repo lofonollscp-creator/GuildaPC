@@ -1,0 +1,69 @@
+# GuildaOS — Windows 11 edition
+
+> **ES** · Una capa de personalización para Windows 11, con ofimática, desarrollo, pentesting y un asistente de IA integrado que puede modificar el sistema de forma controlada, trazable y reversible.
+>
+> **EN** · A customization layer for Windows 11, with office, development and pentesting tooling plus an integrated AI assistant that can change the system in a controlled, auditable and reversible way.
+
+GuildaOS **is not an alternative Windows**. "Windows" is a Microsoft trademark. This
+repository holds only the *code* of the layer and of a local image builder. Every user supplies
+their own official Windows ISO and their own license, and **modified Windows images are
+never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-licensing.md)).
+
+## Status
+
+| Milestone | Scope | State |
+|---|---|---|
+| **W0** | Repository, ADRs, ⚠️ verification, reproducible test VMs (Hyper-V + QEMU/KVM) | ✅ done (awaiting VM run on the owner's machine) |
+| W1 | Provisioning: `base` profile, privacy, branding, autounattend | ⏳ next |
+| W2 | Software profiles: office, web, dev | — |
+| W3–W10 | ISO builder, AI core, privileged service, UI, MCP, pentest, self-modification, release | — |
+
+Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
+Operational summary for AI agents: [`CLAUDE.md`](CLAUDE.md).
+
+## Repository layout (grows milestone by milestone)
+
+```
+docs/            ADRs, spec, verification log, learning notes, user docs (es/en)
+learning/        measurable experiments (metrics scripts and results)
+tools/vm/        reproducible test VMs: hyperv/ (PowerShell module) and qemu/ (bash)
+tools/common/    shared PowerShell helpers (logging, hash verification)
+builder/         (W3) local ISO builder; manifests/ holds expected official ISO hashes
+provisioning/    (W1) post-install layer applied to official Windows 11
+src/             (W4+) guilda-core, guilda-privsvc, guilda-ui, guilda-cli, guilda-mcp
+tests/           Pester and shell tests
+```
+
+## Quick start (W0): a clean Windows 11 test VM
+
+On Windows 11 Pro with Hyper-V (elevated PowerShell 7):
+
+```powershell
+Import-Module .\tools\vm\hyperv\GuildaTestVM.psm1
+New-GuildaTestVM -Name guilda-w0 -IsoPath D:\iso\Win11_Eval.iso -ExpectedSha256 <sha256-from-microsoft>
+# install Windows in the VM console, shut it down, then:
+Save-GuildaVMBaseline -Name guilda-w0
+```
+
+On Linux with QEMU/KVM:
+
+```bash
+tools/vm/qemu/guilda-vm.sh create --name guilda-w0 --iso ~/iso/Win11_Eval.iso --sha256 <sha256>
+tools/vm/qemu/guilda-vm.sh start --name guilda-w0
+tools/vm/qemu/guilda-vm.sh baseline --name guilda-w0
+```
+
+Step-by-step guides: [es](docs/user/es/vm-de-pruebas.md) · [en](docs/user/en/test-vm.md).
+
+## Development
+
+```bash
+pwsh ./build.ps1            # lint + tests (PSScriptAnalyzer, Pester, shellcheck, shell tests)
+pwsh ./build.ps1 -Task Lint
+pwsh ./build.ps1 -Task Test
+```
+
+## License
+
+Mixed, per component; see [`LICENSING.md`](LICENSING.md). Libraries are Apache-2.0,
+applications and the builder are GPL-3.0-or-later.

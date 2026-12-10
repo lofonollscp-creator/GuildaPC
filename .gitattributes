@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.reg text eol=crlf working-tree-encoding=UTF-16LE-BOM
+*.png binary
+*.jpg binary
+*.ico binary

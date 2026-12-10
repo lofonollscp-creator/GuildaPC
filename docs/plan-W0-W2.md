@@ -1,0 +1,27 @@
+# Plan W0–W2
+
+## W0 — Entorno y ADRs ✅ (código) · ⏳ (ejecución en VM, la haces tú)
+
+- [x] Repositorio, licencias mixtas, `CLAUDE.md`, `build.ps1`, CI (Linux + Windows)
+- [x] ADR 0001–0008 y registro de verificación de los ⚠️
+- [x] VMs reproducibles: módulo Hyper-V y script QEMU/KVM, con verificación del hash de la ISO, Secure Boot, TPM 2.0 y una base limpia
+- [x] Métricas de referencia, diario Windows vs Linux, nota W0 con ejercicios
+- [ ] **Tú:** descargar la ISO de evaluación, crear la VM, instalar Windows, guardar `guilda-clean` y tomar las métricas `w0-clean`
+
+## W1 — Provisioning base
+
+1. `provisioning/Invoke-GuildaProvision.ps1`: orquestador idempotente (`-Profile`, `-WhatIf`, log, informe de cambios, detección de deriva).
+2. Módulo `Guilda.Provision` con recursos `Get/Test/Set` (registro, políticas, Appx, características opcionales).
+3. Perfil `base.dsc.yaml` (DSC v3): privacidad por defecto (diagnóstico mínimo; sin anuncios ni experiencias personalizadas; Copilot y Recall fuera), Explorador (extensiones visibles, ruta completa), Windows Update con horas activas y reinicios controlados.
+4. Branding: fondo, tema claro/oscuro, información de OEM, pantalla de bloqueo, todo con métodos soportados.
+5. `unattend/autounattend.xml` parametrizado (idiomas es-ES/ca-ES/en-US, UEFI/GPT, `LocalAccounts`). **Primera prueba: confirmar que la cuenta local sigue funcionando en 26H2.**
+6. Reversibilidad: export del registro y lista de cambios antes de aplicar; `-Undo` con el último informe.
+7. Aceptación: perfil aplicado en la VM limpia, segunda ejecución sin cambios, reversible, Windows Update funcionando. Métricas `w1-base` comparadas con `w0-clean`.
+
+## W2 — Software completo
+
+1. Perfiles `office`, `web` y `dev` (sin IA) en DSC v3, con IDs de winget verificados uno a uno.
+2. Manifiesto de versiones fijadas y hashes para lo que no viene de winget.
+3. WSL2 con Ubuntu 26.04, Podman Desktop, VS Code, toolchains (Python/uv, Node LTS, Go, Rust, OpenJDK, .NET).
+4. Claude Code nativo (`irm https://claude.ai/install.ps1 | iex`), verificado con `claude doctor`.
+5. Aceptación: todas las apps abren, `winget upgrade --all` limpio, Windows Update intacto.

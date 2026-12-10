@@ -1,0 +1,52 @@
+# Windows images and VM disks: never commit (license + size)
+*.iso
+*.wim
+*.esd
+*.swm
+*.vhd
+*.vhdx
+*.avhdx
+*.qcow2
+*.img
+*.fd
+vm-state/
+.vm/
+work/
+out/
+
+# Secrets
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
+secrets/
+
+# Logs and test output
+*.log
+logs/
+TestResults/
+testresults.xml
+coverage.xml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# .NET / Node / Rust
+bin/
+obj/
+node_modules/
+target/
+
+# Editors / OS
+.vs/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store

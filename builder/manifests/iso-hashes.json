@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "description": "Expected SHA-256 digests of OFFICIAL Microsoft Windows 11 ISOs. Copy each value from the Microsoft download page (or the Evaluation Center) for the exact language and version you downloaded. Never add hashes of modified images. Entry fields: name, edition (Pro | EnterpriseEval), version (e.g. 26H2), language (e.g. es-ES), arch (x64), sha256, source (URL of the page the hash came from), verifiedOn (YYYY-MM-DD).",
+  "isos": []
+}

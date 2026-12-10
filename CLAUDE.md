@@ -1,0 +1,62 @@
+# CLAUDE.md — GuildaOS (Windows 11 edition)
+
+Operational summary for AI agents working on this repository. The full, authoritative
+specification is [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md);
+read it before starting a milestone. Decisions taken since then are recorded in
+[`docs/decisions/`](docs/decisions/) and **override the spec where they differ**.
+
+## How to work here
+
+1. **Ask the owner** (AskUserQuestion, recommended option first, max 4 per round) when
+   a design choice has several reasonable options, when something in the spec is ambiguous
+   or no longer true, before anything irreversible / costly / security- or license-relevant,
+   and at the **start and end of every milestone**. Decide trivial things yourself and note
+   them in the ADR or the commit.
+2. **Verify before asserting.** Check ⚠️ items against current reality and log the result in
+   [`docs/verification/`](docs/verification/), with sources.
+3. **Milestones** W0–W10 (spec §11). Close each one with green tests, a commit and a summary of
+   done vs pending, plus a learning note with exercises in `docs/learning/` (spec §16).
+4. **Everything is tested in a VM first** (Hyper-V or QEMU/KVM, `tools/vm/`) before any physical
+   PC, following the promotion path in spec §16.7.
+5. Code, comments and commits in **English**; user docs in **Spanish and English**.
+
+## Hard rules
+
+- No secrets in the repo or in generated images. No API keys preinstalled.
+- No Windows images or binaries are committed or published (ADR-0002). `*.iso`, `*.wim`,
+  `*.vhdx`, `*.qcow2` are git-ignored on purpose.
+- No activation bypass, KMS emulators, cracks or license-check patches. Ever.
+- Never disable Defender, Firewall, UAC, SmartScreen, BitLocker, Secure Boot or VBS/HVCI, never
+  touch `bcdedit`/boot, SAM/LSA, disk partitioning or credentials from automation (spec §3.5).
+- Do not remove servicing, Windows Update, Defender or WebView2 from images.
+- Do not modify the signed boot manager of installation media (Secure Boot, see ADR-0006 notes
+  on the 2023 CA transition).
+- Every source file carries an `SPDX-License-Identifier` header matching [`LICENSING.md`](LICENSING.md).
+
+## Conventions
+
+- PowerShell 7 (`#Requires -Version 7.4`), `Set-StrictMode -Version Latest`,
+  `$ErrorActionPreference = 'Stop'`, `[CmdletBinding(SupportsShouldProcess)]` on anything that
+  changes state, so `-WhatIf` works. Lint with `PSScriptAnalyzerSettings.psd1`.
+- Bash: `set -Eeuo pipefail`, shellcheck clean, a `--dry-run` mode for anything that changes state.
+- Python (W4+): 3.12+, `ruff`, `mypy --strict`, pytest.
+- Logs go through `tools/common/Guilda.Common.psm1` (`Write-GuildaLog`).
+
+## Commands
+
+```bash
+pwsh ./build.ps1              # lint + all tests
+pwsh ./build.ps1 -Task Lint
+pwsh ./build.ps1 -Task Test
+```
+
+## Where things are
+
+| Need | Path |
+|---|---|
+| Decisions | `docs/decisions/NNNN-*.md` |
+| ⚠️ verification log | `docs/verification/` |
+| Windows vs Linux learning journal | `docs/learning/windows-vs-linux.md` |
+| Test VMs | `tools/vm/hyperv/`, `tools/vm/qemu/` |
+| Expected official ISO hashes | `builder/manifests/iso-hashes.json` |
+| Metrics experiments | `learning/metrics/` |
