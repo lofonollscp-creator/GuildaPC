@@ -12,6 +12,7 @@ import keyring
 import pytest
 from guilda_core.config import load_config
 from guilda_core.privsvc import PrivSvcError, PrivSvcUnavailable
+from guilda_core.scope import ScopeStore
 from guilda_core.session import Route, Session
 from guilda_core.types import (
     Capabilities,
@@ -272,3 +273,40 @@ def test_ui_set_needs_a_frontend_and_reports_an_override(monkeypatch: pytest.Mon
     assert "which chat window" in capsys.readouterr().err
     monkeypatch.setattr(cli, "load_config", lambda: load_config(()))  # as if another file kept winui
     assert "note: another setting still makes it winui" in call("ui", "set", "tauri")[1]
+
+
+def test_scope_add_check_list_remove_and_log(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(cli, "ScopeStore", lambda: ScopeStore(tmp_path))
+    note = "Written permission from the lab owner, lab VMs only."
+    code, text = call("scope", "add", "10.66.66.0/24", "juice.lab.example", "--note", note, "--days", "3")
+    assert code == 0 and "Added" in text and "10.66.66.0/24, juice.lab.example" in text
+    entry_id = text.split()[1].rstrip(":")
+    assert call("scope", "check", "10.66.66.20")[0] == 0
+    code, text = call("scope", "check", "10.66.66.20", "8.8.8.8")
+    assert code == 1 and "8.8.8.8: NOT in scope" in text
+    assert note in call("scope", "list")[1]
+    assert call("scope", "remove", entry_id)[0] == 0
+    assert "No targets in scope." in call("scope", "list")[1]
+    code, text = call("scope", "log")
+    assert code == 0 and "chain intact" in text and " add " in text and " remove " in text
+
+
+def test_scope_refusals_are_short_errors(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                         capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(cli, "ScopeStore", lambda: ScopeStore(tmp_path))
+    assert call("scope", "add", "10.0.0.0/8", "--note", "Written permission from the owner.")[0] == 2
+    assert "too wide" in capsys.readouterr().err
+    assert call("scope", "add", "10.66.66.0/24")[0] == 2
+    assert "--note" in capsys.readouterr().err
+
+
+def test_scope_log_reports_tampering(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    store = ScopeStore(tmp_path)
+    monkeypatch.setattr(cli, "ScopeStore", lambda: store)
+    note = "Written permission from the lab owner, lab VMs only."
+    call("scope", "add", "10.66.66.0/24", "--note", note)
+    call("scope", "add", "10.66.67.0/24", "--note", note)
+    lines = store.path.read_text(encoding="utf-8").splitlines()
+    store.path.write_text(lines[1] + "\n", encoding="utf-8")
+    code, text = call("scope", "log")
+    assert code == 5 and "TAMPERED" in text and "chain BROKEN" in text

@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import getpass
 import sys
+from datetime import UTC, datetime
 from typing import Any, TextIO
 
 from guilda_core import credentials
@@ -15,6 +16,7 @@ from guilda_core.config import UI_FRONTENDS, ConfigError, CoreConfig, default_pa
 from guilda_core.pricing import BUILTIN, FREE_PROVIDERS, PRICES_SOURCE, PRICES_VERIFIED_ON, Price, format_spend
 from guilda_core.privsvc import PrivSvcClient, PrivSvcError
 from guilda_core.providers.base import available_providers
+from guilda_core.scope import ScopeEntry, ScopeStore
 from guilda_core.session import Session
 from guilda_core.tools.base import Tool
 from guilda_core.types import Completed, ProviderError, ProviderSwitched, TextDelta, ToolFinished, ToolStarted
@@ -223,6 +225,57 @@ def _undo_system(args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def _scope_row(entry: ScopeEntry, now: datetime) -> str:
+    state = "active" if entry.active(now) else "expired"
+    return (f"{entry.id}  {state:<7} until {entry.expires_utc:%Y-%m-%d %H:%M} UTC  {', '.join(entry.targets)}\n"
+            f"          {entry.note}\n")
+
+
+def cmd_scope(_: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
+    """Declare, list and audit the targets you are authorised to test (no network access)."""
+    store = ScopeStore()
+    now = datetime.now(UTC)
+    if args.action == "add":
+        if not args.targets or args.note is None:
+            raise ValueError("usage: guilda scope add TARGET... --note 'who authorised it, and how'")
+        entry = store.add(args.targets, args.note, days=args.days)
+        out.write(f"Added {entry.id}: {', '.join(entry.targets)} until {entry.expires_utc:%Y-%m-%d %H:%M} UTC.\n")
+        out.write("Only test these targets, and only within what the authorisation allows.\n")
+    elif args.action == "list":
+        entries = store.entries() if args.all else store.active(now)
+        if not entries:
+            out.write("No targets in scope.\n")
+        for entry in entries:
+            out.write(_scope_row(entry, now))
+    elif args.action == "check":
+        if not args.targets:
+            raise ValueError("usage: guilda scope check TARGET...")
+        code = 0
+        for target in args.targets:
+            found = store.covers(target, now)
+            out.write(f"{target}: " + (f"in scope ({found.id})\n" if found else "NOT in scope\n"))
+            code = code if found else 1
+        return code
+    elif args.action == "remove":
+        if len(args.targets) != 1:
+            raise ValueError("usage: guilda scope remove ID")
+        entry = store.remove(args.targets[0])
+        out.write(f"Removed {entry.id} ({', '.join(entry.targets)}).\n")
+    elif args.action == "clear":
+        count = store.clear()
+        out.write(f"Cleared {count} {'entry' if count == 1 else 'entries'}; the log keeps them.\n")
+    else:  # log
+        for record in store.records():
+            what = record.get("entry", {}).get("targets") or record.get("id") or ""
+            out.write(f"{record['at']}  {record['op']:<6} {record['user']}@{record['host']}  {what}\n")
+        problems = store.verify()
+        for problem in problems:
+            out.write(f"TAMPERED: {problem}\n")
+        out.write(f"{store.path}: " + ("chain intact\n" if not problems else "chain BROKEN\n"))
+        return 5 if problems else 0
+    return 0
+
+
 def cmd_config(config: CoreConfig, _: argparse.Namespace, out: TextIO) -> int:
     out.write("files: " + (", ".join(str(p) for p in config.sources) or "none (defaults)") + "\n")
     out.write(f"provider={config.default_provider} autonomy={config.autonomy} write_root={config.write_root}\n")
@@ -281,6 +334,13 @@ def build_parser() -> argparse.ArgumentParser:
     suggest.set_defaults(func=cmd_suggest)
     sub.add_parser("prices", help="show the price table used for cost estimates").set_defaults(func=cmd_prices)
     sub.add_parser("config", help="show where the configuration comes from").set_defaults(func=cmd_config)
+    scope = sub.add_parser("scope", help="declare and audit the targets you are authorised to test (pentest)")
+    scope.add_argument("action", choices=["add", "list", "check", "remove", "clear", "log"])
+    scope.add_argument("targets", nargs="*", help="IP addresses, networks (CIDR) or host names; an ID for remove")
+    scope.add_argument("--note", help="the written authorisation: who allowed the test, and how")
+    scope.add_argument("--days", type=int, default=7, help="how long the entry lasts (1-90 days, default 7)")
+    scope.add_argument("--all", action="store_true", help="list expired entries too")
+    scope.set_defaults(func=cmd_scope)
     ui = sub.add_parser("ui", help="show or choose the chat window (winui or tauri)")
     ui.add_argument("action", choices=["show", "set"])
     ui.add_argument("frontend", nargs="?", choices=UI_FRONTENDS)
