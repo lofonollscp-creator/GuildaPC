@@ -5,6 +5,7 @@
 //! conformance vectors (`tests/conformance.rs`).
 
 pub mod api;
+pub mod grants;
 pub mod rpc;
 pub mod transport;
 

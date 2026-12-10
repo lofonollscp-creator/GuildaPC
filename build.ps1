@@ -5,6 +5,7 @@
 .PARAMETER Task
     Lint  : PSScriptAnalyzer on all PowerShell, shellcheck on all shell scripts, SPDX header check.
     Test  : Pester unit tests, pytest, dotnet test (GuildaPrivSvc and the UI client, with coverage gates),
+            the Tauri chat window (svelte-check, Vitest, cargo fmt/clippy/test),
             the WinUI shell build (Windows) and shell tests.
     All   : Lint then Test (default).
 .PARAMETER CI
@@ -27,7 +28,7 @@ function Get-RepoFile {
     param([string[]]$Include)
     Get-ChildItem -Path $root -Recurse -File -Include $Include |
         # Match on the path relative to the repo: the CI checkout itself lives under .../work/...
-        Where-Object { $_.FullName.Substring($root.Length) -notmatch '[\\/](\.git|node_modules|TestResults|out|work|bin|obj)[\\/]' }
+        Where-Object { $_.FullName.Substring($root.Length) -notmatch '[\\/](\.git|node_modules|TestResults|out|work|bin|obj|target|dist)[\\/]' }
 }
 
 function Invoke-Lint {
@@ -65,7 +66,7 @@ function Invoke-Lint {
     Invoke-PythonPackage -Module mypy -Arguments @('--strict', '.')
 
     Write-Host '== SPDX headers' -ForegroundColor Cyan
-    $missing = Get-RepoFile -Include '*.ps1', '*.psm1', '*.sh', '*.py', '*.cs', '*.rs', '*.ts' |
+    $missing = Get-RepoFile -Include '*.ps1', '*.psm1', '*.sh', '*.py', '*.cs', '*.rs', '*.ts', '*.svelte' |
         Where-Object { -not (Select-String -LiteralPath $_.FullName -Pattern 'SPDX-License-Identifier:' -SimpleMatch -List) }
     if ($missing) {
         $missing | ForEach-Object { Write-Host "missing SPDX header: $($_.FullName.Substring($root.Length + 1))" }
@@ -97,6 +98,38 @@ function Invoke-PythonPackage {
             if ($LASTEXITCODE -ne 0) { $failures.Add("$Module`: $($p.Directory.Name)") }
         } finally { Pop-Location }
     }
+}
+
+function Invoke-Native {
+    # Run a native tool; a non-zero exit is recorded as a failure with its label.
+    param([string]$Label, [string]$Command, [string[]]$Arguments)
+    & $Command @Arguments
+    if ($LASTEXITCODE -ne 0) { $failures.Add("$($Label): exit $LASTEXITCODE") }
+}
+
+function Invoke-TauriTest {
+    # The Tauri chat window (ADR-0015): the Svelte front end (type check, Vitest with a coverage gate,
+    # build), then the Rust workspace (fmt, clippy, tests incl. the protocol conformance vectors).
+    Write-Host '== Tauri chat window (npm + cargo)' -ForegroundColor Cyan
+    $missing = @('npm', 'cargo') | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
+    if ($missing) {
+        $msg = "$($missing -join ', ') not installed"
+        if ($script:CIMode) { $failures.Add($msg) } else { Write-Warning "$msg; skipping the Tauri chat window" }
+        return
+    }
+    Push-Location (Join-Path $root 'src/guilda-ui/tauri/app')
+    try {
+        Invoke-Native 'npm ci' 'npm' @('ci', '--no-audit', '--no-fund')
+        Invoke-Native 'svelte-check' 'npm' @('run', 'check')
+        Invoke-Native 'vitest' 'npm' @('test')
+        Invoke-Native 'vite build' 'npm' @('run', 'build')
+    } finally { Pop-Location }
+    Push-Location (Join-Path $root 'src/guilda-ui/tauri')
+    try {
+        Invoke-Native 'cargo fmt' 'cargo' @('fmt', '--all', '--check')
+        Invoke-Native 'cargo clippy' 'cargo' @('clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings')
+        Invoke-Native 'cargo test' 'cargo' @('test', '--workspace', '--locked')
+    } finally { Pop-Location }
 }
 
 function Invoke-Test {
@@ -149,6 +182,8 @@ function Invoke-Test {
             } finally { Pop-Location }
         }
     }
+
+    Invoke-TauriTest
 
     Write-Host '== shell tests' -ForegroundColor Cyan
     if ($IsWindows) {
