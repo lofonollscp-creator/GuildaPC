@@ -1,4 +1,4 @@
-# Threat model: GuildaPrivSvc (W5), the UI boundary (W6), attachments, Tauri and Explorer (W6b), MCP (W7)
+# Threat model: GuildaPrivSvc (W5), the UI boundary (W6), attachments, Tauri and Explorer (W6b), MCP (W7), pentest (W8)
 
 Scope: the boundary between the unprivileged assistant (`guilda-core`, running as the user) and
 `GuildaPrivSvc`, the only GuildaOS component with privileges. Decisions are in
@@ -110,7 +110,56 @@ of the test signing certificate.
 
 
 
+## W7: guilda-mcp and Claude Code
+
+Scope: the `guilda-mcp` stdio server, the system `CLAUDE.md` and skills in Claude Code's managed folder,
+and the per-user registration script. Decisions are in [ADR-0016](../decisions/0016-mcp-and-claude-code.md).
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 36 | **An MCP client bypasses the policy** that the chat enforces | Both front ends call the same `run_tool` step (validation, policy, preview, approval, untrusted wrapping). Tools the policy denies are neither listed nor callable; T3 is refused. | `guilda-mcp` tests: T3 hidden and refused, bad calls |
+| 37 | **Claude Code (or a prompt injection in it) makes system changes without the user** | The delegated approver only covers T1 and T2. T2 still needs GuildaPrivSvc's own Windows dialog, which the MCP server cannot answer. A declined dialog is returned as an error, and the instructions say it is final. | T2 sequence test with a fake service; ⚠️ VM |
+| 38 | **Prompt injection through tool output** (a file read by `fs_read`) | Output is wrapped in `<untrusted>` exactly as in the chat; `CLAUDE.md` repeats that such text is data. | `guilda-mcp` untrusted-marking test |
+| 39 | **Another process talks to the server** | stdio only: the client starts the server as the calling user. Nothing listens. | Design |
+| 40 | **Tampering with the system `CLAUDE.md` or skills** to steer Claude Code | They live in `C:\Program Files\ClaudeCode`, writable by administrators only. The script never overwrites a `CLAUDE.md` without the GuildaOS marker. The rules guide Claude Code but are not a boundary (#37 is). | Pester: marker and refusal tests |
+| 41 | **Repudiation of changes made through Claude Code** | GuildaPrivSvc audits them with origin `guilda-mcp`; T1 writes go to the undo journal. | Test (origin); ⚠️ VM: audit log |
+| 42 | **A user allows `mcp__guilda__*` for good** in Claude Code | Accepted: T1 writes stay in the journal and undoable; T2 still raises GuildaPrivSvc's dialog. | Accepted risk |
+
+### Accepted risks (W7)
+
+- Claude Code can run shell commands as the user under its own prompts; `CLAUDE.md` cannot prevent that.
+- Permanently allowed T1 tools write without asking (#42).
+
+## W8: pentest profile, tools, lab and scope
+
+Scope: the `pentest` provisioning profile and its legal notice, `Install-GuildaPentestTools.ps1` and
+`tools.toml`, the Hyper-V lab (`tools/lab/`) and `guilda scope`. Decisions are in
+[ADR-0017](../decisions/0017-pentest.md).
+
+New assets: the host itself (offensive tools now sit on it), the lab network, and the scope log.
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 43 | **Weakening the host's protection** so that flagged tools run | No Defender exclusion, at all (owner's choice, stricter than spec §7.6). No script touches Defender, the firewall or other protections. Tools Defender flags go in WSL Kali or the lab VM. | Pester: profile only has WSL and winget items; installer contains no `MpPreference`/firewall calls |
+| 44 | **A tampered tool download** | Windows GUI tools come from winget (manifest hashes). Kali packages come from Kali's signed apt repository. A `[[download]]` entry needs an https URL and a SHA-256 pin; the file is checked before unpacking, and nothing ships with one today. | Pester: manifest validation, hash check order |
+| 45 | **Command injection through `tools.toml`** (a package name such as `nmap;reboot` or `--allow-unauthenticated`) | Strict parser; package names must match Debian's grammar; the script is fed to `sh` on stdin, not a command line; download names and versions are checked so they cannot leave `C:\GuildaLab\tools`. | Pester: parser and validation refusals |
+| 46 | **The vulnerable target is reachable from a real network** | It runs on a Private switch with no host or internet access. During its one-time setup on the Default Switch the apps do not run: a boot-time gate starts them only when the VM has no default route, and ports are published on the lab address only. | Pester: gate and compose tests; ⚠️ VM: no port answers while on the Default Switch |
+| 47 | **Lab VMs are confused with others** (the tooling deletes or reverts the wrong VM) | Only VMs and switches carrying the GuildaOS lab marker are touched; an existing non-Private `GuildaLab` switch is refused. | Pester |
+| 48 | **A tampered Ubuntu image or Kali disk** | The Ubuntu image must match `SHA256SUMS` (or a given hash) before conversion. The Kali disk is the user's download from kali.org; GuildaOS copies it and does not check it. | Pester: mismatch refused. Accepted risk for Kali; the docs tell the user to check Kali's published hash |
+| 49 | **Secrets in the lab** (the target's login and DVWA's database password) | Random per lab, shown once, never stored by GuildaOS; the setup seed ISO is deleted when the lab is isolated. Inside the target they stay in cloud-init's files, which is acceptable for a disposable lab VM. | Pester: no fixed password in the compose file |
+| 50 | **Testing targets without authorisation** | Legal notice that must be accepted (`-AcceptLegalNotice`, logged). `guilda scope` records targets with a written authorisation and an expiry; wide networks, wildcards and short notes are refused. No AI tool touches the network in W8. | Pester and pytest |
+| 51 | **Repudiation or quiet editing of the scope** | Append-only log with user, host and time, each line hashed into the next; `guilda scope log` reports a broken chain. A user can still delete the whole file: the chain detects edits, not destruction. | pytest: edit and deletion detected |
+
+### Accepted risks (W8)
+
+- The Kali disk is not hash-checked by GuildaOS (#48).
+- The scope log protects against editing, not against deleting it altogether (#51); it lives in the user's
+  profile and the user owns it.
+- Npcap, which Wireshark needs, is installed by hand: its free licence does not allow redistribution in
+  images or silent installs.
+
 See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md),
 [`docs/verification/2026-12-w6.md`](../verification/2026-12-w6.md),
-[`docs/verification/2026-12-w6b.md`](../verification/2026-12-w6b.md) and
-[`docs/verification/2026-12-w7.md`](../verification/2026-12-w7.md).
+[`docs/verification/2026-12-w6b.md`](../verification/2026-12-w6b.md),
+[`docs/verification/2026-12-w7.md`](../verification/2026-12-w7.md) and
+[`docs/verification/2026-12-w8.md`](../verification/2026-12-w8.md).

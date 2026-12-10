@@ -22,7 +22,8 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 | **W6** | The UI: `guilda-core` daemon with JSON-RPC protocol v1 and conformance vectors; WinUI 3 shell (tray, Ctrl+Alt+Space, chat, approve/reject/undo, toasts, DPAPI-encrypted history); `GuildaAI` PowerShell module (Ctrl+G) and a Windows Terminal profile ([chat guide](docs/user/en/chat-window.md), [terminal guide](docs/user/en/terminal.md), [ADR-0014](docs/decisions/0014-ui-shell-and-protocol.md)) | ✅ code done · ⏳ VM check |
 | **W6b** | Attachments (protocol 1.1, files read by the daemon with type and size limits); Tauri 2 chat window (Svelte 5, the Rust side owns the pipe, `guilda ui set tauri`); "Ask Guilda" in the File Explorer menu (Rust COM DLL, sparse package, VM-only test signing) ([Explorer guide](docs/user/en/explorer-menu.md), [ADR-0015](docs/decisions/0015-tauri-explorer-attachments.md)) | ✅ code done · ⏳ VM check |
 | **W7** | `guilda-mcp`: the GuildaOS tools for Claude Code and other MCP clients over stdio, under the same policy; system `CLAUDE.md` and five skills in Claude Code's managed folder; setup script ([Claude Code guide](docs/user/en/claude-code.md), [ADR-0016](docs/decisions/0016-mcp-and-claude-code.md)) | ✅ code done · ⏳ VM check |
-| W8–W10 | Pentest, self-modification, release | — |
+| **W8** | Pentest: `pentest` profile (WSL Kali + Windows GUI tools) with a legal notice; `tools.toml` installer (Kali apt, hash-pinned downloads); isolated Hyper-V lab (Kali + DVWA/Juice Shop on a Private switch); `guilda scope` ([pentest guide](docs/user/en/pentest.md), [ADR-0017](docs/decisions/0017-pentest.md)) | ✅ code done · ⏳ VM check |
+| W9–W10 | Self-modification, release | — |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
 Operational summary for AI agents: [`CLAUDE.md`](CLAUDE.md).
@@ -143,6 +144,19 @@ pip install -e src/guilda-mcp
 ```
 
 Guides: [es](docs/user/es/claude-code.md) · [en](docs/user/en/claude-code.md).
+
+## Pentest (W8)
+
+> Only for systems you own or have written permission to test. Defender stays on.
+
+```powershell
+.\provisioning\Invoke-GuildaProvision.ps1 -Profile pentest -AcceptLegalNotice
+.\provisioning\pentest\Install-GuildaPentestTools.ps1 -AcceptLegalNotice   # Kali packages in WSL
+Import-Module .\tools\lab\GuildaLab.psm1; New-GuildaLab ...; Complete-GuildaLab   # isolated lab
+guilda scope add 10.66.66.0/24 --note "My own lab VMs"
+```
+
+Guides: [es](docs/user/es/pentest.md) · [en](docs/user/en/pentest.md).
 
 ## Development
 

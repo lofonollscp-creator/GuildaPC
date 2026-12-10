@@ -84,3 +84,5 @@ práctica. Linux = la edición Linux de GuildaOS (Ubuntu 26.04 + KDE Plasma) sal
 | Drivers | `.sys` firmados por Microsoft (WHQL), `pnputil`, DISM `/Add-Driver` | módulos del kernel, DKMS, `modprobe` | W3 |
 | Shell | PowerShell 7 (objetos .NET), `cmd` | bash/zsh (texto) | todos |
 | Linux dentro / Windows dentro | WSL2 (VM ligera con kernel Linux real) | Wine, VM con KVM | W2/W8 |
+| Red aislada para VMs | Conmutador Hyper-V *Private* | red libvirt `isolated` | W8 |
+| Configurar una VM al primer arranque | cloud-init con ISO `CIDATA` (creada con IMAPI2) | cloud-init con `cloud-localds` | W8 |

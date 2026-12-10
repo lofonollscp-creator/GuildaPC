@@ -74,4 +74,7 @@ pwsh ./build.ps1 -Task Test
 | Explorer menu DLL / sparse package / VM-only install script | `src/guilda-ui/explorer/`, `provisioning/explorer/` (ADR-0015) |
 | MCP server (`pip install -e src/guilda-mcp`) | `src/guilda-mcp/` (ADR-0016) |
 | System CLAUDE.md, skills, Claude Code setup script | `provisioning/claude/` (ADR-0016) |
+| Pentest profile, `tools.toml` + installer (Kali apt, pinned downloads) | `provisioning/profiles/pentest.psd1`, `provisioning/pentest/` (ADR-0017) |
+| Isolated Hyper-V lab (Private switch, Kali + DVWA/Juice Shop) | `tools/lab/` (ADR-0017) |
+| Pentest scope store (`guilda scope`) | `src/guilda-core/guilda_core/scope.py` (ADR-0017) |
 | Threat model | `docs/security/threat-model.md` |

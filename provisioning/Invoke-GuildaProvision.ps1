@@ -140,7 +140,7 @@ switch ($PSCmdlet.ParameterSetName) {
             Write-Host $notice -ForegroundColor Yellow
             Write-Host ''
         }
-        if (@($definition.LegalNotices).Count -gt 0 -and $Mode -eq 'Apply') {
+        if (@($definition.LegalNotices).Count -gt 0 -and $Mode -eq 'Apply' -and -not $WhatIfPreference) {
             if (-not $AcceptLegalNotice) { throw "Profile '$($definition.Name)' has a legal notice (above). Read it, then run again with -AcceptLegalNotice." }
             Write-GuildaLog -Component provision -Message "Legal notice accepted for profile '$($definition.Name)'" -Data @{ user = [Environment]::UserName }
         }
