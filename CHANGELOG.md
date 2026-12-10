@@ -13,6 +13,8 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
 - The runtime's Python dependencies are hash-locked for Windows
   (`tools/release/wheelhouse/requirements.txt`). The release installs only binary wheels whose hashes are
   in the lock.
+- NuGet dependencies, transitive ones included, are locked in `packages.lock.json` per project. CI and the
+  release restore in locked mode, for `win-x64` too.
 
 ## [1.0.0-rc.1] - 2026-12-10
 

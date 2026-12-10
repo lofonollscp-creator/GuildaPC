@@ -15,8 +15,8 @@ ADR-0019 accepted two supply-chain risks for 1.0.0-rc.1:
    on PyPI went straight into the bundle.
 
 npm (`package-lock.json` with `integrity`, `npm ci`) and Cargo (`Cargo.lock` with checksums,
-`--locked`) were already locked by content. NuGet direct references have exact versions, but there is no
-`packages.lock.json`, so transitive versions are chosen by restore (residual risk 4 below).
+`--locked`) were already locked by content. NuGet direct references had exact versions, but there was no
+`packages.lock.json`, so restore chose the transitive versions. They are now locked too (below).
 
 ## Decisions
 
@@ -28,6 +28,26 @@ npm (`package-lock.json` with `integrity`, `npm ci`) and Cargo (`Cargo.lock` wit
   `git ls-remote` against the action's repository, through the annotated tag's target commit.
 - `anchore/sbom-action`'s `v0` tag pointed at v0.24.0, so we pin v0.24.4, the newest.
 - A Pester test fails on any `uses:` that is not pinned this way.
+
+### NuGet lock files (added after acceptance, at the owner's request)
+
+- Both `Directory.Build.props` files set `RestorePackagesWithLockFile`. Each of the six projects commits a
+  `packages.lock.json` with the resolved version and content hash of every package, direct and transitive.
+- `RestoreLockedMode` is on when `CI` is `true`, which GitHub Actions sets. CI and the release workflow then
+  refuse to restore anything the lock does not list.
+- **Runtime identifiers.** The release publishes with `-r win-x64`, and restore passes that runtime to every
+  referenced project. Locked mode compares the set of runtimes with the lock (error NU1004). So every
+  project lists the same `RuntimeIdentifiers`: `win-x64` for GuildaPrivSvc, and `win-x64;win-arm64` for the
+  WinUI solution. Builds without `-r` stay portable.
+- **The shell's default runtime.** The self-contained WinUI shell would otherwise take the host's runtime
+  when none is given, for example `linux-x64` on a Linux restore such as Dependabot's. That lock would fail
+  on Windows. Its `RuntimeIdentifier` now defaults to `win-x64`, or `win-arm64` for `Platform=ARM64`. A
+  restore on any host writes the same lock.
+- **Checked on Linux:** `--force-evaluate` twice gives identical locks. Locked restore passes for both test
+  solutions, and for both published projects with `RuntimeIdentifier=win-x64`. The shell lock is the same
+  with no Platform, with x64, with ARM64 and with an explicit `win-x64`.
+- A Pester test checks the props, and checks that every project has a lock with `win-x64` and no host
+  runtime.
 
 ### Dependabot (`.github/dependabot.yml`)
 
@@ -90,9 +110,8 @@ npm (`package-lock.json` with `integrity`, `npm ci`) and Cargo (`Cargo.lock` wit
    release job's runner.
 3. **The SHA pins are only as good as the review of each Dependabot update.** The cooldown buys time;
    it does not replace reading the changelog.
-4. **NuGet transitive dependencies are not locked.** A `packages.lock.json` per project, with
-   `RestoreLockedMode` in CI, would lock them. It needs the `win-x64` runtime identifier in each lock, or
-   the Windows publish fails, and it needs a test run on Windows (ROADMAP).
+4. **NuGet locks on Windows.** The locks are written and checked on Linux. The Windows CI job and the first
+   release build check them on Windows; a difference shows up there as NU1004.
 5. **Lock refreshes are manual.** A security alert tells us when one is needed. A scheduled audit of the
    lock with `pip-audit` would make this proactive (ROADMAP).
 

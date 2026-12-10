@@ -223,11 +223,12 @@ Decisions are in [ADR-0020](../decisions/0020-supply-chain.md).
 | 72 | **A malicious or replaced file on PyPI** goes into the bundle | The wheelhouse comes from a lock with the SHA-256 of every file (`--require-hashes`), binary wheels only (no third-party build code runs), resolved for the Windows target. CI fails when the lock and the pyprojects disagree. | Pester (lock checker, build command) |
 | 73 | **A fresh malicious release** is pulled in by an automatic update | The cooldown is 7 days, 14 for a major. Security updates are not delayed. | GitHub's options reference |
 | 74 | **A vulnerable locked dependency** stays in the bundle | The dependency graph reads the lock (`requirements.txt`), and Dependabot alerts cover it once they are turned on for the repository (Settings → Code security). The lock is refreshed with `Update-GuildaWheelhouseLock.ps1`. | ⏳ the alerts appear for the repository |
+| 75 | **A new or replaced NuGet package**, direct or transitive, goes into GuildaPrivSvc or the shell | Every project commits `packages.lock.json` with content hashes. CI and the release restore in locked mode, which covers `win-x64` too. | Pester (props, a lock with `win-x64` per project) |
 
 ### Residual risks (supply chain)
 
 - The build back end of our own wheels (`setuptools`) and the CI test tools are not hash-pinned.
-- NuGet transitive dependencies are not locked yet.
+- NuGet locks are checked on Windows only by CI and the release build (ADR-0020).
 - Lock refreshes are manual. A scheduled `pip-audit` is on the ROADMAP.
 
 

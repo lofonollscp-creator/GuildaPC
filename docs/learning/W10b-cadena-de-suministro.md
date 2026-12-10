@@ -54,3 +54,33 @@
    `Get-FileHash` y búscalo en el lock.
 7. Compara: en Debian, ¿qué fichero firmado contiene los hashes de todos los paquetes de un repositorio, y
    cómo llega `apt` a confiar en él?
+
+## Anexo: bloquear NuGet (`packages.lock.json`)
+
+Un `PackageReference` con versión exacta solo fija el paquete directo. Sus dependencias las elige el
+restore, y pueden cambiar entre dos compilaciones. `RestorePackagesWithLockFile` escribe
+`packages.lock.json` con cada paquete, directo o transitivo, y su hash de contenido. Con
+`RestoreLockedMode` (activo en CI), el restore falla si algo no coincide. Es el mismo papel que
+`package-lock.json` con `npm ci`, `Cargo.lock` con `--locked` o nuestro `requirements.txt` con
+`--require-hashes`.
+
+La trampa está en los *runtime identifiers*. El lock guarda una sección por runtime (`win-x64`…).
+`dotnet publish -r win-x64` pasa ese runtime también a los proyectos referenciados, y si su lock no lo
+tiene, el restore bloqueado falla con NU1004. Por eso todos los proyectos de una solución declaran los
+mismos `RuntimeIdentifiers`. Además, la shell, que es autocontenida, tomaba el runtime del equipo
+(`linux-x64` en Linux) cuando no se le daba ninguno. Ahora su valor por defecto es `win-x64`, y el lock
+sale igual en cualquier sistema.
+
+En Linux el equivalente más cercano son los `.lock` de cada ecosistema más los repositorios firmados de
+la distribución (apt verifica la firma del índice y el hash de cada `.deb`).
+
+### Ejercicios
+
+1. Borra `src/guilda-ui/winui/src/Guilda.Ui.Client/packages.lock.json` y ejecuta la prueba Pester
+   `NuGet lock files`. ¿Qué mensaje da? Restáuralo con `git checkout`.
+2. En `src/guilda-privsvc`, ejecuta `CI=true dotnet restore -r win-arm64` sobre el proyecto del servicio.
+   Explica el error NU1004 y por qué `-r` en `dotnet restore` no equivale a `-r` en `dotnet publish`.
+3. Quita temporalmente el `RuntimeIdentifier` por defecto de `Guilda.Ui.Shell.csproj` y regenera su lock
+   en Linux con `--force-evaluate`. ¿Qué sección nueva aparece? ¿Por qué rompería el job de Windows?
+4. Compara un `contentHash` del lock con el SHA-512 (base64) del `.nupkg` en `~/.nuget/packages`.
+   ¿Coinciden? ¿Qué protege exactamente ese hash?

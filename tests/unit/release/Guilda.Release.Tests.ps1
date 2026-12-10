@@ -336,3 +336,28 @@ Describe 'GitHub Actions pinning' {
         foreach ($l in $lines) { $l | Should -Match 'uses: [\w.-]+/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$' }
     }
 }
+
+Describe 'NuGet lock files' {
+    BeforeDiscovery {
+        $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+        $script:Projects = Get-ChildItem (Join-Path $root 'src') -Recurse -Filter '*.csproj' |
+            Where-Object FullName -NotMatch '[\\/](bin|obj)[\\/]' | ForEach-Object FullName
+        $script:Props = @('src/guilda-privsvc', 'src/guilda-ui/winui')
+    }
+    It 'restores <_> with a lock file and refuses drift in CI' -ForEach $Props {
+        [xml]$x = Get-Content -Raw (Join-Path $RepoRoot "$_/Directory.Build.props")
+        $pg = @($x.Project.PropertyGroup)
+        ($pg.RestorePackagesWithLockFile | Where-Object { $_ }) | Should -Be 'true'
+        $locked = $pg | ForEach-Object { $_.SelectNodes('RestoreLockedMode') } | Select-Object -First 1
+        $locked.InnerText | Should -Be 'true'
+        $locked.Condition | Should -Match "'\`$\(CI\)' == 'true'"
+        ($pg.RuntimeIdentifiers | Where-Object { $_ }) | Should -Match '(^|;)win-x64(;|$)'
+    }
+    It 'commits a lock for <_> that covers win-x64' -ForEach $Projects {
+        $lock = Join-Path (Split-Path $_) 'packages.lock.json'
+        Test-Path -LiteralPath $lock | Should -BeTrue -Because "restore writes it; commit $lock"
+        $deps = (Get-Content -Raw $lock | ConvertFrom-Json -AsHashtable).dependencies
+        @($deps.Keys | Where-Object { $_ -like '*/win-x64' }).Count | Should -Be 1
+        @($deps.Keys | Where-Object { $_ -match '/(linux|osx)-' }).Count | Should -Be 0 -Because 'a host runtime in the lock breaks the locked restore on Windows'
+    }
+}

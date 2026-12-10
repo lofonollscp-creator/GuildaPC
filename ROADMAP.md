@@ -12,8 +12,7 @@ What is planned after the first release candidate, roughly in order. Decisions a
   - Set `GUILDA_SIGNING`, then sign rc.2.
   - Add the Explorer menu's sparse package to the bundle, signed with the same certificate (ADR-0015, ADR-0019).
 - **Supply chain, next steps** (the first steps are done in [ADR-0020](docs/decisions/0020-supply-chain.md):
-  SHA-pinned actions, Dependabot with a cooldown, and a hash-locked wheelhouse).
-  - NuGet lock files (`packages.lock.json` with `RestoreLockedMode` in CI, including `win-x64`).
+  SHA-pinned actions, Dependabot with a cooldown, a hash-locked wheelhouse and NuGet lock files).
   - Hash-pin the build back end of our own wheels (`setuptools`) and the CI test tools.
   - A scheduled `pip-audit` of `tools/release/wheelhouse/requirements.txt`.
 - **Translate the UI.** The WinUI shell, the Tauri window and the installer are in English only; add

@@ -46,7 +46,18 @@ changes a real system is tested in a VM first (`tools/vm/`, spec §16.7).
   `tools/release/wheelhouse/requirements.txt` and commit it; CI fails if the lock and the pyprojects
   disagree. `-Upgrade` moves every package to its newest allowed version. See
   [ADR-0020](../decisions/0020-supply-chain.md).
-- **npm, Cargo and NuGet.** Commit the lock files. Dependabot proposes grouped updates weekly.
+- **npm and Cargo.** Commit the lock files. Dependabot proposes grouped updates weekly.
+- **NuGet.** Each project has a `packages.lock.json`. In CI, restore runs in locked mode and fails with
+  NU1004 or NU1403 when the lock is out of date. After you add or change a `PackageReference`, refresh the
+  locks and commit them:
+
+  ```bash
+  (cd src/guilda-privsvc && dotnet restore Guilda.PrivSvc.slnx --force-evaluate)
+  (cd src/guilda-ui/winui && dotnet restore Guilda.Ui.slnx --force-evaluate)
+  (cd src/guilda-ui/winui && dotnet restore src/Guilda.Ui.Shell/Guilda.Ui.Shell.csproj --force-evaluate -p:EnableWindowsTargeting=true)
+  ```
+
+  Keep `RuntimeIdentifiers` the same for every project of a solution (ADR-0020).
 
 ## Versions and releases
 
