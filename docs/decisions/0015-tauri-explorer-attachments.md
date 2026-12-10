@@ -1,6 +1,6 @@
 # ADR-0015: W6b: attachments (protocol 1.1), the Tauri chat window and the Explorer menu
 
-- **Status:** proposed (awaiting the owner at the end of W6b)
+- **Status:** accepted (by the owner at the end of W6b, 2026-12-10)
 - **Date:** 2026-12-10
 - **Milestone:** W6b
 
