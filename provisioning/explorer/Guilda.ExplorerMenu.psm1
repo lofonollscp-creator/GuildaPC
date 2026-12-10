@@ -53,6 +53,7 @@ function New-GuildaExplorerMenuManifest {
     .PARAMETER Template
         The text of src/guilda-ui/explorer/package/AppxManifest.xml.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Pure function: builds and returns a string, changes nothing.')]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)][string]$Template,
