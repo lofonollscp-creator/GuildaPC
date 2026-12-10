@@ -20,6 +20,9 @@ What is planned after the first release candidate, roughly in order. Decisions a
 
 ## 1.x
 
+- **Python install manager.** Python's full installer is deprecated since 3.14 and is not produced from
+  3.16. Move the final ISO's Python step to the install manager before then (ADR-0021).
+
 - **ARM64** (spec §15.10): build the bundle for `win-arm64` and test the builder on ARM64 ISOs.
 - **More profiles**, for example education, design and audio.
 - **A skill store** for Claude Code and GuildaOS: skills checked like local packages (W9), from a source

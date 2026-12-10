@@ -2,7 +2,10 @@
 # Stage 06 - inject: copy the GuildaOS layer into the image.
 #   %ProgramData%\GuildaOS\layer\provisioning   the provisioning engine and profiles
 #   %ProgramData%\GuildaOS\layer\tools\common   its shared helpers
-#   %ProgramData%\GuildaOS\setup\PowerShell-x64.msi   (only with a first-logon profile)
+#   %ProgramData%\GuildaOS\setup\PowerShell-x64.msi   (with a first-logon profile or a release bundle)
+#   %ProgramData%\GuildaOS\setup\bundle\         the release bundle checked by stage 01 (ADR-0021),
+#                                               installed at the first sign-in with Install-GuildaOS.ps1
+#   %ProgramData%\GuildaOS\setup\python-*.exe     the python.org installer the bundle's runtime needs
 #   %ProgramData%\GuildaOS\layer\local\<pkg>    local packages from -LocalPackagesPath (W9), checked first;
 #                                               applied after installing with Invoke-GuildaProvision -LocalPackage
 #   %ProgramData%\GuildaOS\layer\build.json     what was built from what
@@ -22,9 +25,22 @@ Copy-GuildaDirectory -Source (Join-Path $Context.RepoRoot 'provisioning') -Desti
 Copy-GuildaDirectory -Source (Join-Path $Context.RepoRoot 'tools/common') -Destination (Join-Path $layer 'tools/common') -Confirm:$false
 
 $msi = $null
-if ($Context['FirstLogonProfile']) {
+if ($Context['FirstLogonProfile'] -or $Context['BundleDir']) {
     $msi = Join-Path $guilda 'setup/PowerShell-x64.msi'
     Copy-Item -LiteralPath $Context.PowerShellMsiPath -Destination $msi -Force
+}
+
+$python = $null
+if ($Context['BundleDir']) {
+    # Checked again: the work folder may have changed since stage 01 (a -Resume, another process).
+    Import-Module (Join-Path $Context.RepoRoot 'tools/release/Guilda.Bundle.psm1') -Force
+    $check = Test-GuildaBundle -Path $Context.BundleDir
+    if (-not $check.Ok) { throw "The release bundle in $($Context.BundleDir) changed since stage 01:`n - $($check.Problems -join "`n - ")" }
+    Copy-GuildaDirectory -Source $Context.BundleDir -Destination (Join-Path $guilda 'setup/bundle') -Confirm:$false
+    if ($Context['PythonInstallerPath'] -and 'Runtime' -in @($Context.BundleComponents -split ',')) {
+        $python = Split-Path -Leaf $Context.PythonInstallerPath
+        Copy-Item -LiteralPath $Context.PythonInstallerPath -Destination (Join-Path $guilda "setup/$python") -Force
+    }
 }
 
 $drivers = 0
@@ -50,8 +66,10 @@ if ($Context['LocalPackagesPath']) {
     schemaVersion = 1; buildId = $Context.BuildId; gitCommit = $Context['GitCommit']; sourceIsoSha256 = $Context['IsoSha256']
     edition = $Context.ImageName; windowsVersion = $Context.WindowsVersion; firstLogonProfile = $Context['FirstLogonProfile']
     localPackages = @($packages)
+    bundle = $(if ($Context['BundleDir']) { [ordered]@{ version = $Context.BundleVersion; sha256 = $Context.BundleSha256; signed = [bool]$Context.BundleSigned
+                publisher = $Context['BundleSubject']; components = @($Context.BundleComponents -split ','); pythonInstaller = $python } } else { $null })
     createdUtc = (Get-Date).ToUniversalTime().ToString('o')
 } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $layer 'build.json') -Encoding utf8
 
-@{ Status = 'Done'; Message = "Layer injected$(if ($msi) { ' with the PowerShell 7 MSI' }); $drivers driver .inf file(s); $(@($packages).Count) local package(s)"
-    Data = @{ drivers = $drivers; powershellMsi = [bool]$msi; localPackages = @($packages | ForEach-Object { $_.name }) } }
+@{ Status = 'Done'; Message = "Layer injected$(if ($msi) { ' with the PowerShell 7 MSI' }); $drivers driver .inf file(s); $(@($packages).Count) local package(s)$(if ($Context['BundleDir']) { "; GuildaOS $($Context.BundleVersion) bundle$(if ($python) { " and $python" })" })"
+    Data = @{ drivers = $drivers; powershellMsi = [bool]$msi; localPackages = @($packages | ForEach-Object { $_.name }); bundle = $Context['BundleVersion']; python = $python } }

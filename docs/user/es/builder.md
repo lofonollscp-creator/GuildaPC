@@ -5,6 +5,9 @@ instalación con las actualizaciones integradas, sin las apps promocionales del 
 capa GuildaOS dentro. La ISO **solo es para ti**: no la publiques ni la compartas (ADR-0002).
 **Pruébala siempre en una VM antes que en un PC físico.**
 
+Para meter la release completa de GuildaOS en la ISO e instalarla en el primer inicio de sesión, sigue
+[Construir la ISO final](iso-final.md) (ADR-0021).
+
 ## Qué necesitas
 
 | Qué | Dónde | Por qué |
@@ -37,13 +40,13 @@ capa GuildaOS dentro. La ISO **solo es para ti**: no la publiques ni la comparta
 
 | Etapa | Qué hace |
 |---|---|
-| 01 verify | administrador, espacio, `oscdimg`, hash de la ISO, manifiesto, firma del MSI |
+| 01 verify | administrador, espacio, `oscdimg`, hash de la ISO, manifiesto, firma del MSI; con `-ReleaseBundlePath`, también el zip de la release (`SHA256SUMS`, cada archivo, firma, versión) y el instalador de Python |
 | 02 extract | copia los medios y elige la edición (convierte `install.esd` en `install.wim`) |
 | 03 mount | monta la imagen |
 | 04 updates | descarga, comprueba SHA-256 y firma, e integra las actualizaciones |
 | 05 debloat | quita las apps del perfil `base` (nunca la Tienda, winget, Seguridad de Windows ni WebView2) |
-| 06 inject | copia GuildaOS a `C:\ProgramData\GuildaOS` (+ MSI de PowerShell y drivers) |
-| 07 unattend | `autounattend.xml` con tu cuenta local y el perfil del primer inicio |
+| 06 inject | copia GuildaOS a `C:\ProgramData\GuildaOS` (+ MSI de PowerShell, drivers y, si los das, el bundle de la release y el instalador de Python) |
+| 07 unattend | `autounattend.xml` con tu cuenta local; en el primer inicio: PowerShell 7, Python y GuildaOS (con bundle) y el perfil |
 | 08 cleanup | limpieza del almacén de componentes (sin `/ResetBase`, se puede desinstalar actualizaciones) |
 | 09 export | guarda, desmonta y exporta solo tu edición |
 | 10 iso | ISO híbrida BIOS + UEFI con los archivos de arranque **originales firmados** |

@@ -225,6 +225,27 @@ Decisions are in [ADR-0020](../decisions/0020-supply-chain.md).
 | 74 | **A vulnerable locked dependency** stays in the bundle | The dependency graph reads the lock (`requirements.txt`), and Dependabot alerts cover it once they are turned on for the repository (Settings → Code security). The lock is refreshed with `Update-GuildaWheelhouseLock.ps1`. | ⏳ the alerts appear for the repository |
 | 75 | **A new or replaced NuGet package**, direct or transitive, goes into GuildaPrivSvc or the shell | Every project commits `packages.lock.json` with content hashes. CI and the release restore in locked mode, which covers `win-x64` too. | Pester (props, a lock with `win-x64` per project) |
 
+## After W10: the final ISO
+
+Decisions are in [ADR-0021](../decisions/0021-release-in-iso.md).
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 76 | **A tampered or corrupted release zip** goes into the ISO and is installed elevated at the first sign-in (tampering, elevation) | Stage 01 checks the zip against `SHA256SUMS` or `-ReleaseBundleSha256`, and every file against `manifest.json` with the repository's checker (not the bundle's). A signed release must have one valid publisher. The guide asks for `gh attestation verify`. Stage 06 checks again before copying. | Pester (hash, changed file, re-check at stage 06) |
+| 77 | **A zip entry with `..`** writes outside the work folder (zip slip) | `Expand-GuildaReleaseBundle` resolves each entry and refuses any outside the destination. | Pester |
+| 78 | **A fake Python installer** runs elevated at the first sign-in | It must be named like a final python.org x64 installer, match the wheelhouse's Python, and carry a valid Authenticode signature with O=Python Software Foundation. | Pester (name, version, signature refusal) · ⏳ real signature on Windows |
+| 79 | **A mismatched layer and bundle** (the ISO built from one commit, the bundle from another) | The bundle's version must equal the checkout's `VERSION`; the message names the tag to check out. | Pester |
+| 80 | **Injected first-logon commands** through the account name, component list or installer name | Each is validated against a strict pattern or set before it goes into `autounattend.xml`; each line is checked against the 1024-character limit. | Pester |
+
+### Residual risks (final ISO)
+
+- rc.1 is not code-signed: the builder can only check the zip against `SHA256SUMS` from the same
+  release. The build attestation is checked by hand (`gh attestation verify`).
+- The bundle and the Python installer stay in `%ProgramData%\GuildaOS\setup` after installing (so the
+  install can be repeated). They are checked again by `Install-GuildaOS.ps1` before any use.
+- Python's full installer is deprecated and ends with 3.15. Moving to the install manager is on the
+  ROADMAP.
+
 ### Residual risks (supply chain)
 
 - The build back end of our own wheels (`setuptools`) and the CI test tools are not hash-pinned.

@@ -236,6 +236,59 @@ function Test-GuildaMicrosoftSignature {
     $ok
 }
 
+function Test-GuildaPublisherSignature {
+    <#
+    True when the file has a valid Authenticode signature (Windows decides trust, expiry and revocation)
+    and its signer's organisation (O=) is exactly -Organization. Used for the Python installer, signed by
+    the Python Software Foundation.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Organization)
+    $sig = Get-AuthenticodeSignature -LiteralPath $Path
+    if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate) {
+        Write-GuildaLog -Component $script:Component -Level Warning -Message "${Path}: Authenticode status $($sig.Status). $($sig.StatusMessage)"
+        return $false
+    }
+    $org = Get-GuildaCertificateOrganization -Certificate $sig.SignerCertificate
+    if ($org -cne $Organization) {
+        Write-GuildaLog -Component $script:Component -Level Warning -Message "${Path}: signed by '$($sig.SignerCertificate.Subject)'; expected O=$Organization."
+        return $false
+    }
+    $true
+}
+
+function Expand-GuildaReleaseBundle {
+    <#
+    Unpacks a release zip into -Destination (emptied first) and returns the bundle folder: the single
+    top-level folder of the zip, which holds manifest.json (Complete-GuildaReleaseBundle zips the folder
+    itself). Entries that would land outside -Destination are refused.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$ZipPath, [Parameter(Mandatory)][string]$Destination)
+    if (-not $PSCmdlet.ShouldProcess($Destination, "Unpack $ZipPath")) { return }
+    if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
+    $null = New-Item -ItemType Directory -Path $Destination -Force
+    $root = [IO.Path]::GetFullPath($Destination).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        foreach ($entry in $zip.Entries) {
+            $target = [IO.Path]::GetFullPath((Join-Path $root $entry.FullName))
+            if (-not $target.StartsWith($root, [StringComparison]::Ordinal)) { throw "Zip entry outside the destination: $($entry.FullName)" }
+            if ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\')) { $null = New-Item -ItemType Directory -Path $target -Force; continue }
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $false)
+        }
+    } finally { $zip.Dispose() }
+    $top = @(Get-ChildItem -LiteralPath $Destination -Force)
+    if ($top.Count -ne 1 -or -not $top[0].PSIsContainer -or -not (Test-Path -LiteralPath (Join-Path $top[0].FullName 'manifest.json'))) {
+        throw "$ZipPath is not a GuildaOS release zip: expected one folder with manifest.json at the top."
+    }
+    $top[0].FullName
+}
+
 function Invoke-GuildaOscdimg {
     <# Runs oscdimg.exe with the given arguments and throws on a non-zero exit code. #>
     [CmdletBinding(SupportsShouldProcess)]
@@ -344,23 +397,73 @@ function Get-GuildaOscdimgArgument {
     @('-m', '-o', '-u2', '-udfver102', "-l$Label", "-bootdata:2#p0,e,b$etfs#pEF,e,b$efi", $SourceDir, $IsoPath)
 }
 
+function Get-GuildaSha256SumsEntry {
+    <# The lowercase SHA-256 that a SHA256SUMS file ("<hash>  <name>" or "<hash> *<name>" lines) lists for -FileName, or $null. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$FileName)
+    foreach ($line in Get-Content -LiteralPath $Path) {
+        if ($line -match '^([0-9A-Fa-f]{64}) [ *](.+)$' -and $Matches[2].Trim() -ceq $FileName) { return $Matches[1].ToLowerInvariant() }
+    }
+    $null
+}
+
+function Get-GuildaPythonInstallerVersion {
+    <#
+    The MAJOR.MINOR of an official python.org Windows x64 installer, read from its file name
+    (python-3.14.2-amd64.exe -> 3.14), or $null when the name is not one. Pre-releases are refused.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$FileName)
+    if ($FileName -cmatch '^python-(3\.\d{1,2})\.\d{1,2}-amd64\.exe$') { return $Matches[1] }
+    $null
+}
+
 function Get-GuildaFirstLogonCommand {
     <#
     .SYNOPSIS
-        FirstLogonCommands that install PowerShell 7 (MSI injected by stage 06) and apply a profile.
+        FirstLogonCommands: install PowerShell 7 (MSI injected by stage 06), then, with a release bundle,
+        Python for all users and GuildaOS itself, then apply a profile.
     .DESCRIPTION
-        FirstLogonCommands run once, elevated, at the first sign-in of an administrator. They are used
-        instead of SetupComplete.cmd, which Windows skips when an OEM product key is used (physical
-        PCs with a firmware key). Output goes to %ProgramData%\GuildaOS\logs.
+        FirstLogonCommands run once, in order and synchronously, elevated, at the first sign-in of an
+        administrator. They are used instead of SetupComplete.cmd, which Windows skips when an OEM product
+        key is used (physical PCs with a firmware key). Output goes to %ProgramData%\GuildaOS\logs.
+        GuildaOS is installed before the profile: it needs no network, so a profile that fails for lack of
+        network (winget) does not leave the PC without GuildaOS.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
-    param([Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{0,31}$')][string]$ProfileName)
-    $logs = '%ProgramData%\GuildaOS\logs'
-    @(
-        "cmd.exe /c msiexec.exe /i `"%ProgramData%\GuildaOS\setup\PowerShell-x64.msi`" /quiet /norestart ADD_PATH=1 USE_MU=1 ENABLE_MU=1 /l*v `"$logs\powershell-msi.log`""
-        "cmd.exe /c `"`"%ProgramFiles%\PowerShell\7\pwsh.exe`" -NoProfile -File `"%ProgramData%\GuildaOS\layer\provisioning\Invoke-GuildaProvision.ps1`" -Profile $ProfileName -NoRestorePoint >> `"$logs\firstlogon.log`" 2>&1`""
+    param(
+        [AllowEmptyString()][ValidatePattern('^$|^[a-z0-9][a-z0-9-]{0,31}$')][string]$ProfileName = '',
+        # The release bundle's components to install (Install-GuildaOS.ps1 -Component); empty = no bundle.
+        [ValidateSet('Layer', 'Runtime', 'PrivSvc', 'Shell', 'Terminal', 'Chat', 'ClaudeCode')][string[]]$BundleComponent = @(),
+        # The python.org installer's file name, as injected into %ProgramData%\GuildaOS\setup.
+        [AllowEmptyString()][ValidatePattern('^$|^python-3\.\d{1,2}\.\d{1,2}-amd64\.exe$')][string]$PythonInstaller = '',
+        # Who may use GuildaPrivSvc (the unattended local account).
+        [AllowEmptyString()][ValidatePattern('^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$')][string]$Member = ''
     )
+    if (-not $ProfileName -and $BundleComponent.Count -eq 0) { throw 'Nothing to run at the first sign-in: give a profile, bundle components, or both.' }
+    if ($BundleComponent.Count -and -not $Member) { throw 'Installing the bundle needs -Member (the account that may use GuildaPrivSvc).' }
+    $logs = '%ProgramData%\GuildaOS\logs'
+    $setup = '%ProgramData%\GuildaOS\setup'
+    $pwsh = '"%ProgramFiles%\PowerShell\7\pwsh.exe" -NoProfile'
+    $commands = [Collections.Generic.List[string]]::new()
+    $commands.Add("cmd.exe /c msiexec.exe /i `"$setup\PowerShell-x64.msi`" /quiet /norestart ADD_PATH=1 USE_MU=1 ENABLE_MU=1 /l*v `"$logs\powershell-msi.log`"")
+    if ($PythonInstaller) {
+        # The full installer's documented unattended options (docs.python.org, "Installing without UI").
+        $commands.Add("cmd.exe /c `"`"$setup\$PythonInstaller`" /quiet InstallAllUsers=1 PrependPath=1 Include_test=0 Include_launcher=1 InstallLauncherAllUsers=1 /log `"$logs\python-install.log`"`"")
+    }
+    if ($BundleComponent.Count) {
+        # -Command, not -File: -File would pass "Runtime,PrivSvc" as one string to the string[] parameter.
+        $components = ($BundleComponent | Select-Object -Unique) -join ','
+        $commands.Add("cmd.exe /c `"$pwsh -Command `"& '$setup\bundle\Install-GuildaOS.ps1' -Component $components -Member '$Member'; exit [int](-not `$?)`" >> `"$logs\guildaos-install.log`" 2>&1`"")
+    }
+    if ($ProfileName) {
+        $commands.Add("cmd.exe /c `"$pwsh -File `"%ProgramData%\GuildaOS\layer\provisioning\Invoke-GuildaProvision.ps1`" -Profile $ProfileName -NoRestorePoint >> `"$logs\firstlogon.log`" 2>&1`"")
+    }
+    foreach ($c in $commands) { if ($c.Length -gt 1024) { throw "A first-logon command is longer than 1024 characters: $c" } }
+    @($commands)
 }
 
 function Test-GuildaProtectedAppx {
@@ -459,6 +562,6 @@ function Invoke-GuildaBuild {
 Export-ModuleMember -Function Get-GuildaFreeSpaceGB, Find-GuildaOscdimg, Mount-GuildaIso, Dismount-GuildaIso, Copy-GuildaDirectory,
     Get-GuildaWimImage, Export-GuildaWimImage, Mount-GuildaWim, Dismount-GuildaWim, Add-GuildaImagePackage, Get-GuildaImageAppx,
     Remove-GuildaImageAppx, Get-GuildaImageFeatureState, Disable-GuildaImageFeature, Add-GuildaImageDriver, Invoke-GuildaComponentCleanup,
-    Save-GuildaDownload, Get-GuildaCertificateChain, Test-GuildaMicrosoftSignature, Get-GuildaCertificateOrganization,
+    Save-GuildaDownload, Get-GuildaCertificateChain, Test-GuildaMicrosoftSignature, Test-GuildaPublisherSignature, Expand-GuildaReleaseBundle, Get-GuildaCertificateOrganization,
     Test-GuildaMicrosoftSigner, Invoke-GuildaOscdimg, Get-GuildaUpdateManifest, Get-GuildaOscdimgArgument,
-    Get-GuildaFirstLogonCommand, Test-GuildaProtectedAppx, Test-GuildaProtectedFeature, Get-GuildaBuildStage, Invoke-GuildaBuild
+    Get-GuildaFirstLogonCommand, Get-GuildaSha256SumsEntry, Get-GuildaPythonInstallerVersion, Test-GuildaProtectedAppx, Test-GuildaProtectedFeature, Get-GuildaBuildStage, Invoke-GuildaBuild

@@ -6,6 +6,15 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The builder can put a GuildaOS release in the ISO (`-ReleaseBundlePath`, `-PythonInstallerPath`,
+  `-BundleComponent`). It checks the release, then installs Python and GuildaOS at the first sign-in,
+  before the profile ([ADR-0021](docs/decisions/0021-release-in-iso.md),
+  [guide](docs/user/en/final-iso.md)).
+- `New-GuildaTestVM -NestedVirtualization`, so the dev and full profiles' Hyper-V and WSL2 work in the
+  test VM.
+
 ### Security
 
 - GitHub Actions are pinned by commit SHA. Dependabot updates actions, npm, Cargo and NuGet weekly, with

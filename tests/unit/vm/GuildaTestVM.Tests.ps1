@@ -16,7 +16,7 @@ BeforeAll {
         'Set-VM'                      = 'VM, AutomaticCheckpointsEnabled, CheckpointType, AutomaticStopAction, Notes'
         'Remove-VM'                   = 'Name, [switch]$Force'
         'Stop-VM'                     = 'Name, [switch]$TurnOff, [switch]$Force'
-        'Set-VMProcessor'             = 'VM, Count'
+        'Set-VMProcessor'             = 'VM, Count, ExposeVirtualizationExtensions'
         'Set-VMMemory'                = 'VM, DynamicMemoryEnabled'
         'Set-VMKeyProtector'          = 'VM, [switch]$NewLocalKeyProtector'
         'Enable-VMTPM'                = 'VM'
@@ -84,6 +84,13 @@ Describe 'New-GuildaTestVM' {
             $AutomaticCheckpointsEnabled -eq $false -and $CheckpointType -eq 'Standard' -and $Notes -like "*$Marker*"
         }
         Should -Invoke -ModuleName GuildaTestVM Add-VMDvdDrive -Times 1 -ParameterFilter { $Path -eq (Resolve-Path $Iso).ProviderPath }
+    }
+
+    It 'exposes virtualization extensions only with -NestedVirtualization' {
+        New-GuildaTestVM -Name 'guilda-w0' -IsoPath $Iso -ExpectedSha256 $IsoHash -VmRoot $VmRoot 6>$null
+        Should -Invoke -ModuleName GuildaTestVM Set-VMProcessor -Times 0 -ParameterFilter { $ExposeVirtualizationExtensions }
+        New-GuildaTestVM -Name 'guilda-full' -IsoPath $Iso -ExpectedSha256 $IsoHash -VmRoot $VmRoot -NestedVirtualization 6>$null
+        Should -Invoke -ModuleName GuildaTestVM Set-VMProcessor -Times 1 -ParameterFilter { $ExposeVirtualizationExtensions -eq $true }
     }
 
     It 'refuses a wrong ISO hash before creating anything' {

@@ -4,13 +4,16 @@
     Builds a local GuildaOS installation ISO from YOUR official Windows 11 ISO (phase B, W3).
 .DESCRIPTION
     Runs builder/stages/01-verify ... 10-iso (ADR-0011):
-      01 verify     elevation, free space, ADK oscdimg, ISO SHA-256 vs Microsoft's published hash
+      01 verify     elevation, free space, ADK oscdimg, ISO SHA-256 vs Microsoft's published hash, and the
+                    release bundle (SHA256SUMS, manifest, signature, version) and Python installer if given
       02 extract    copy the media, pick the edition (ESD -> WIM)
       03 mount      mount install.wim
       04 updates    integrate the updates of builder/manifests/updates.json (hash + signature checked)
       05 debloat    remove the base profile's Store-reinstallable apps (protected list enforced)
-      06 inject     copy the GuildaOS layer (+ PowerShell 7 MSI, drivers, local packages) to %ProgramData%\GuildaOS
-      07 unattend   autounattend.xml with a local account and the first-logon profile
+      06 inject     copy the GuildaOS layer (+ PowerShell 7 MSI, drivers, local packages, release bundle,
+                    Python installer) to %ProgramData%\GuildaOS
+      07 unattend   autounattend.xml with a local account; at the first sign-in: PowerShell 7, Python and
+                    GuildaOS from the bundle (ADR-0021), then the first-logon profile
       08 cleanup    StartComponentCleanup (no ResetBase)
       09 export     save, unmount and export the edition alone
       10 iso        hybrid BIOS+UEFI ISO with the original, signed boot files, plus its SHA-256
@@ -25,6 +28,12 @@
     .\builder\New-GuildaIso.ps1 -IsoPath D:\iso\Win11_26H2_Spanish_x64.iso -ExpectedSha256 <sha256> `
         -ImageName 'Windows 11 Pro' -PowerShellMsiPath D:\dl\PowerShell-7.6.0-win-x64.msi `
         -UnattendUserName guilda -DiskMode WipeDisk0 -ConfirmWipeDisk0 -NoBootPrompt
+.EXAMPLE
+    # Final ISO (ADR-0021): the GuildaOS release inside, installed at the first sign-in with the full profile
+    .\builder\New-GuildaIso.ps1 -IsoPath D:\iso\Win11_26H2_Spanish_x64.iso -ExpectedSha256 <sha256> `
+        -ImageName 'Windows 11 Pro' -PowerShellMsiPath D:\dl\PowerShell-7.6.0-win-x64.msi `
+        -ReleaseBundlePath D:\dl\GuildaOS-1.0.0-rc.1-win-x64.zip -PythonInstallerPath D:\dl\python-3.14.2-amd64.exe `
+        -FirstLogonProfile full -UnattendUserName guilda
 .EXAMPLE
     # Interactive install media (Setup asks everything), no first-logon automation
     .\builder\New-GuildaIso.ps1 -IsoPath D:\iso\win11.iso -ExpectedSha256 <sha256> -ImageName 'Windows 11 Pro' -FirstLogonProfile ''
@@ -45,6 +54,14 @@ param(
     [Parameter(ParameterSetName = 'New')][string]$DriverPath,
     # W9 (ADR-0018): a folder of local packages (Guilda.Local.<Name>\), each checked, copied to layer\local.
     [Parameter(ParameterSetName = 'New')][string]$LocalPackagesPath,
+    # ADR-0021: a GuildaOS release zip (with SHA256SUMS next to it, or -ReleaseBundleSha256), checked,
+    # copied into the image and installed at the first sign-in (with -UnattendUserName).
+    [Parameter(ParameterSetName = 'New')][string]$ReleaseBundlePath,
+    [Parameter(ParameterSetName = 'New')][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ReleaseBundleSha256,
+    [Parameter(ParameterSetName = 'New')][ValidateSet('Layer', 'Runtime', 'PrivSvc', 'Shell', 'Terminal', 'Chat', 'ClaudeCode')]
+    [string[]]$BundleComponent = @('Runtime', 'PrivSvc', 'Shell', 'Terminal', 'Chat', 'ClaudeCode'),
+    # The python.org Windows x64 installer (python-X.Y.Z-amd64.exe) of the wheelhouse's Python, for the runtime.
+    [Parameter(ParameterSetName = 'New')][string]$PythonInstallerPath,
     [Parameter(ParameterSetName = 'New')][string]$UnattendUserName,
     [Parameter(ParameterSetName = 'New')][ValidateSet('es-ES', 'ca-ES', 'en-US')][string]$UILanguage = 'es-ES',
     [Parameter(ParameterSetName = 'New')][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,14}$')][string]$ComputerName = 'GUILDAOS',
@@ -89,6 +106,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Resume') {
         ExpectedSha256 = $ExpectedSha256; IsoManifestPath = (Join-Path $PSScriptRoot 'manifests/iso-hashes.json')
         UpdatesManifestPath = (Join-Path $PSScriptRoot 'manifests/updates.json')
         ImageName = $ImageName; WindowsVersion = $WindowsVersion; FirstLogonProfile = $FirstLogonProfile; DebloatProfile = $DebloatProfile
+        ReleaseBundlePath = $(if ($ReleaseBundlePath) { (Resolve-Path -LiteralPath $ReleaseBundlePath).ProviderPath }); ReleaseBundleSha256 = $ReleaseBundleSha256
+        BundleComponents = ($BundleComponent -join ','); PythonInstallerPath = $(if ($PythonInstallerPath) { (Resolve-Path -LiteralPath $PythonInstallerPath).ProviderPath })
         PowerShellMsiPath = $PowerShellMsiPath; DriverPath = $DriverPath; LocalPackagesPath = $LocalPackagesPath; AdkRoot = $AdkRoot; NoBootPrompt = [bool]$NoBootPrompt
         Label = 'GUILDAOS_W11'; MinFreeGB = 40; GitCommit = "$gitCommit"; Mounted = $false
     }
@@ -99,8 +118,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Resume') {
         $context.Unattend = @{ UserName = $UnattendUserName; Password = $pw1; UILanguage = $UILanguage; ComputerName = $ComputerName
             DiskMode = $DiskMode; ConfirmWipeDisk0 = [bool]$ConfirmWipeDisk0; ForcePasswordChange = $true }
         $context.WantsUnattend = $true
-    } elseif ($FirstLogonProfile) {
-        Write-Warning "Without -UnattendUserName there is no autounattend.xml, so the '$FirstLogonProfile' profile is not applied automatically; run it after installing."
+    } elseif ($FirstLogonProfile -or $ReleaseBundlePath) {
+        Write-Warning "Without -UnattendUserName there is no autounattend.xml: nothing runs at the first sign-in. Apply the profile and run setup\bundle\Install-GuildaOS.ps1 after installing."
     }
 }
 

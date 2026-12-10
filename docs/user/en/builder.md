@@ -9,6 +9,9 @@ ISO on your own computer, with:
 
 The ISO is **for you only**. Do not publish or share it (ADR-0002). **Always test it in a VM before any physical PC.**
 
+To put the whole GuildaOS release in the ISO and install it at the first sign-in, follow
+[Build the final ISO](final-iso.md) (ADR-0021).
+
 ## Requirements
 
 | What | Where | Why |
@@ -38,13 +41,13 @@ The ISO is **for you only**. Do not publish or share it (ADR-0002). **Always tes
 
 | Stage | What it does |
 |---|---|
-| 01 verify | Checks administrator rights, free space, `oscdimg`, the ISO hash, the update manifest and the MSI signature. |
+| 01 verify | Checks administrator rights, free space, `oscdimg`, the ISO hash, the update manifest and the MSI signature. With `-ReleaseBundlePath`, also the release zip (`SHA256SUMS`, every file, signature, version) and the Python installer. |
 | 02 extract | Copies the media and picks the edition. An `install.esd` is converted to `install.wim`. |
 | 03 mount | Mounts the image. |
 | 04 updates | Downloads the updates, checks each SHA-256 and signature, then integrates them. |
 | 05 debloat | Removes the `base` profile apps. The Store, winget, Windows Security and WebView2 are never removed. |
-| 06 inject | Copies GuildaOS to `C:\ProgramData\GuildaOS`, plus the PowerShell MSI and any drivers. |
-| 07 unattend | Writes `autounattend.xml` with your local account and the first sign-in profile. |
+| 06 inject | Copies GuildaOS to `C:\ProgramData\GuildaOS`, plus the PowerShell MSI and any drivers, and the release bundle and Python installer if given. |
+| 07 unattend | Writes `autounattend.xml` with your local account. At the first sign-in: PowerShell 7, then Python and GuildaOS (with a bundle), then the profile. |
 | 08 cleanup | Cleans the component store. `/ResetBase` is not used, so updates can still be uninstalled. |
 | 09 export | Saves the image, unmounts it and exports your edition alone. |
 | 10 iso | Writes a hybrid BIOS + UEFI ISO with the **original signed** boot files. |

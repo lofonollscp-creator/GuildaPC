@@ -45,6 +45,7 @@ BeforeAll {
         Mock -ModuleName Guilda.Builder Find-GuildaOscdimg { 'C:\adk\oscdimg.exe' }
         Mock -ModuleName Guilda.Builder Assert-GuildaIsoHash { [pscustomobject]@{ Path = $Path; Sha256 = ('ab' * 32); Verified = $true } }
         Mock -ModuleName Guilda.Builder Test-GuildaMicrosoftSignature { $true }
+        Mock -ModuleName Guilda.Builder Test-GuildaPublisherSignature { $true }
         Mock -ModuleName Guilda.Builder Mount-GuildaIso { $script:Calls.Add('mount-iso'); 'X:\' }
         Mock -ModuleName Guilda.Builder Dismount-GuildaIso { $script:Calls.Add('dismount-iso') }
         Mock -ModuleName Guilda.Builder Copy-GuildaDirectory {
@@ -102,6 +103,33 @@ BeforeAll {
             $ctx.WantsUnattend = $true
         }
         $ctx
+    }
+
+    function script:New-TestBundle {
+        # A minimal release zip like Complete-GuildaReleaseBundle writes: one folder with manifest.json,
+        # zipped with its folder, and SHA256SUMS next to it.
+        param([string]$Version = (Get-Content -Raw (Join-Path $RepoRoot 'VERSION')).Trim(), [string]$Python = '3.14',
+            [string[]]$Components = @('Layer', 'Wheelhouse', 'PrivSvc', 'Shell', 'Terminal', 'Chat'), [scriptblock]$Tamper)
+        Import-Module (Join-Path $RepoRoot 'tools/release/Guilda.Bundle.psm1') -Force
+        $root = Join-Path $TestDrive "bundle-$([guid]::NewGuid().ToString('N'))"
+        $name = "GuildaOS-$Version-win-x64"
+        $folder = Join-Path $root "stage/$name"
+        foreach ($f in 'Install-GuildaOS.ps1', 'Guilda.Bundle.psm1', 'wheelhouse/guilda_cli-1.0.0-py3-none-any.whl', 'privsvc/GuildaPrivSvc.exe', 'shell/GuildaShell.exe') {
+            $path = Join-Path $folder $f
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
+            Set-Content -LiteralPath $path -Value "content of $f"
+        }
+        Set-Content -LiteralPath (Join-Path $folder 'wheelhouse/python-version.txt') -Value $Python -NoNewline
+        [ordered]@{ schemaVersion = 1; name = 'GuildaOS'; version = $Version; gitCommit = 'abc1234'; signed = $false; components = $Components
+            files = @(Get-GuildaBundleFileHash -Path $folder) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $folder 'manifest.json')
+        if ($Tamper) { & $Tamper $folder }
+        $zip = Join-Path $root "$name.zip"
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($folder, $zip, [IO.Compression.CompressionLevel]::Fastest, $true)
+        "$((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant())  $name.zip" | Set-Content -LiteralPath (Join-Path $root 'SHA256SUMS')
+        $python = Join-Path $root 'python-3.14.2-amd64.exe'
+        Set-Content -LiteralPath $python -Value 'python installer'
+        [pscustomobject]@{ Zip = $zip; Python = $python; Root = $root }
     }
 
     function script:Set-TestUpdateManifest {
@@ -186,6 +214,27 @@ Describe 'Get-GuildaOscdimgArgument' {
 }
 
 Describe 'first-logon commands and the protected lists' {
+    It 'with a bundle: PowerShell 7, Python, GuildaOS, then the profile, each logged and under 1024 characters' {
+        $c = @(Get-GuildaFirstLogonCommand -ProfileName full -BundleComponent Runtime, PrivSvc, Shell, Terminal, Chat, ClaudeCode -PythonInstaller 'python-3.14.2-amd64.exe' -Member guilda)
+        $c | Should -HaveCount 4
+        $c[0] | Should -BeLike '*msiexec.exe /i "%ProgramData%\GuildaOS\setup\PowerShell-x64.msi" /quiet*'
+        $c[1] | Should -BeLike '*"%ProgramData%\GuildaOS\setup\python-3.14.2-amd64.exe" /quiet InstallAllUsers=1 PrependPath=1 Include_test=0*python-install.log*'
+        $c[2] | Should -BeLike "*pwsh.exe`" -NoProfile -Command `"& '%ProgramData%\GuildaOS\setup\bundle\Install-GuildaOS.ps1' -Component Runtime,PrivSvc,Shell,Terminal,Chat,ClaudeCode -Member 'guilda'*guildaos-install.log*"
+        $c[3] | Should -BeLike '*Invoke-GuildaProvision.ps1" -Profile full -NoRestorePoint*firstlogon.log*'
+        foreach ($x in $c) { $x.Length | Should -BeLessOrEqual 1024; $x | Should -Not -Match '[\r\n]' }
+    }
+    It 'with a bundle and no profile, installs GuildaOS only' {
+        $c = @(Get-GuildaFirstLogonCommand -BundleComponent Runtime -PythonInstaller 'python-3.14.2-amd64.exe' -Member guilda)
+        $c | Should -HaveCount 3
+        $c[-1] | Should -BeLike '*Install-GuildaOS.ps1*'
+    }
+    It 'refuses <case>' -ForEach @(
+        @{ case = 'nothing to run'; p = @{}; err = '*Nothing to run*' }
+        @{ case = 'a bundle without a member'; p = @{ BundleComponent = 'Runtime' }; err = '*-Member*' }
+        @{ case = 'a member with quotes'; p = @{ BundleComponent = 'Runtime'; Member = "a'b" }; err = '*' }
+        @{ case = 'an unknown component'; p = @{ BundleComponent = 'Everything'; Member = 'guilda' }; err = '*' }
+        @{ case = 'a strange installer name'; p = @{ BundleComponent = 'Runtime'; Member = 'guilda'; PythonInstaller = 'setup & calc.exe' }; err = '*' }
+    ) { { Get-GuildaFirstLogonCommand @p } | Should -Throw $err }
     It 'installs PowerShell 7 from the injected MSI and then applies the profile, logging both' {
         $c = @(Get-GuildaFirstLogonCommand -ProfileName base)
         $c | Should -HaveCount 2
@@ -412,6 +461,122 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
         $null = New-Item -ItemType Directory -Path $ctx.ExtractDir -Force
         Set-Content -LiteralPath (Join-Path $ctx.ExtractDir 'old.txt') -Value x
         { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot -To 2 } | Should -Throw '*not empty*'
+    }
+}
+
+Describe 'Release bundle helpers' {
+    It 'reads the Python version from a python.org installer name: <name>' -ForEach @(
+        @{ name = 'python-3.14.2-amd64.exe'; v = '3.14' }
+        @{ name = 'python-3.15.10-amd64.exe'; v = '3.15' }
+        @{ name = 'python-3.14.0rc1-amd64.exe'; v = $null }
+        @{ name = 'python-3.14.2-arm64.exe'; v = $null }
+        @{ name = 'python-3.14.2.exe'; v = $null }
+        @{ name = 'Python-3.14.2-amd64.exe'; v = $null }
+    ) { Get-GuildaPythonInstallerVersion -FileName $name | Should -Be $v }
+    It 'finds a file in SHA256SUMS (both separators), and nothing for another name' {
+        $p = Join-Path $TestDrive 'SHA256SUMS'
+        "$('A' * 64)  GuildaOS-1.0.0-win-x64.zip`n$('b' * 64) *other.zip" | Set-Content -LiteralPath $p
+        Get-GuildaSha256SumsEntry -Path $p -FileName 'GuildaOS-1.0.0-win-x64.zip' | Should -Be ('a' * 64)
+        Get-GuildaSha256SumsEntry -Path $p -FileName 'other.zip' | Should -Be ('b' * 64)
+        Get-GuildaSha256SumsEntry -Path $p -FileName 'GuildaOS' | Should -BeNullOrEmpty
+    }
+    It 'unpacks a release zip to its bundle folder' {
+        $b = New-TestBundle
+        $dir = Expand-GuildaReleaseBundle -ZipPath $b.Zip -Destination (Join-Path $b.Root 'out') -Confirm:$false
+        Join-Path $dir 'manifest.json' | Should -Exist
+        Split-Path -Leaf $dir | Should -BeLike 'GuildaOS-*-win-x64'
+    }
+    It 'refuses a zip entry that escapes the destination' {
+        $zip = Join-Path $TestDrive 'slip.zip'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $z = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+        try { $e = $z.CreateEntry('../evil.txt'); $w = [IO.StreamWriter]::new($e.Open()); $w.Write('x'); $w.Dispose() } finally { $z.Dispose() }
+        { Expand-GuildaReleaseBundle -ZipPath $zip -Destination (Join-Path $TestDrive 'slip-out') -Confirm:$false } | Should -Throw '*outside the destination*'
+        Join-Path $TestDrive 'evil.txt' | Should -Not -Exist
+    }
+}
+
+Describe 'Invoke-GuildaBuild with a release bundle (ADR-0021)' {
+    BeforeEach { Initialize-FakeBuilder }
+
+    It 'checks the bundle, injects it with the Python installer and installs it at the first sign-in' {
+        $b = New-TestBundle
+        $ctx = New-TestContext -WithUnattend -FirstLogonProfile full
+        $ctx.ReleaseBundlePath = $b.Zip; $ctx.PythonInstallerPath = $b.Python
+        $ctx.BundleComponents = 'Runtime,PrivSvc,Shell,Terminal,Chat,ClaudeCode'
+        $r = Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot
+
+        $r.status | Should -Be 'Succeeded'
+        ($r.stages | Where-Object stage -EQ '01-verify').message | Should -BeLike '*GuildaOS * bundle verified*'
+        $ctx.BundleComponents | Should -Be 'Layer,Runtime,PrivSvc,Shell,Terminal,Chat,ClaudeCode'
+        $script:Calls | Should -Contain "copy:$($ctx.BundleDir)"
+        Join-Path $ctx.MountDir 'ProgramData/GuildaOS/setup/python-3.14.2-amd64.exe' | Should -Exist
+        Join-Path $ctx.MountDir 'ProgramData/GuildaOS/setup/PowerShell-x64.msi' | Should -Exist
+        $built = Get-Content (Join-Path $ctx.MountDir 'ProgramData/GuildaOS/layer/build.json') -Raw | ConvertFrom-Json
+        $built.bundle.version | Should -Be (Get-Content -Raw (Join-Path $RepoRoot 'VERSION')).Trim()
+        $built.bundle.sha256 | Should -Be (Get-FileHash -LiteralPath $b.Zip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $built.bundle.pythonInstaller | Should -Be 'python-3.14.2-amd64.exe'
+
+        [xml]$x = Get-Content (Join-Path $ctx.ExtractDir 'autounattend.xml') -Raw
+        $ns = [Xml.XmlNamespaceManager]::new($x.NameTable); $ns.AddNamespace('u', 'urn:schemas-microsoft-com:unattend')
+        $lines = @($x.SelectNodes('//u:FirstLogonCommands/u:SynchronousCommand/u:CommandLine', $ns) | ForEach-Object InnerText)
+        $lines[1] | Should -BeLike '*python-3.14.2-amd64.exe" /quiet InstallAllUsers=1*'
+        $lines[2] | Should -BeLike "*Install-GuildaOS.ps1' -Component Layer,Runtime,PrivSvc,Shell,Terminal,Chat,ClaudeCode -Member 'guilda'*"
+        $lines[3] | Should -BeLike '*-Profile full*'
+
+        # Resume keeps what stage 06 and 07 need.
+        $saved = Get-Content (Join-Path $ctx.WorkDir 'context.json') -Raw | ConvertFrom-Json
+        $saved.BundleDir | Should -Be $ctx.BundleDir
+        $saved.BundleComponents | Should -Be $ctx.BundleComponents
+    }
+
+    It 'without Runtime, needs no Python installer' {
+        $b = New-TestBundle
+        $ctx = New-TestContext -WithUnattend -FirstLogonProfile ''
+        $ctx.ReleaseBundlePath = $b.Zip; $ctx.BundleComponents = 'Layer,PrivSvc'
+        (Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot).status | Should -Be 'Succeeded'
+        Get-ChildItem (Join-Path $ctx.MountDir 'ProgramData/GuildaOS/setup') -Filter 'python-*' | Should -BeNullOrEmpty
+    }
+
+    It 'stops at stage 01, before mounting anything, when <case>' -ForEach @(
+        @{ case = 'the zip does not match SHA256SUMS'; setup = { Add-Content -LiteralPath $args[0].Zip -Value 'x' }; err = '*SHA-256 mismatch*' }
+        @{ case = 'SHA256SUMS is missing'; setup = { Remove-Item (Join-Path $args[0].Root 'SHA256SUMS') }; err = '*No SHA256SUMS*' }
+        @{ case = 'the given SHA-256 does not match'; setup = { $args[1].ReleaseBundleSha256 = 'c' * 64 }; err = '*SHA-256 mismatch*' }
+        @{ case = 'the Python installer is missing'; setup = { $args[1].PythonInstallerPath = $null }; err = '*-PythonInstallerPath*' }
+        @{ case = 'the Python installer is not signed by the PSF'; setup = { Mock -ModuleName Guilda.Builder Test-GuildaPublisherSignature { $false } }; err = '*Python Software Foundation*' }
+        @{ case = 'the Python installer is another version'; setup = {
+                $other = Join-Path $args[0].Root 'python-3.13.9-amd64.exe'; Set-Content -LiteralPath $other -Value x; $args[1].PythonInstallerPath = $other }; err = '*built for Python 3.14, but the installer is Python 3.13*' }
+        @{ case = 'a component is not in the bundle'; setup = { $args[1].BundleComponents = 'Runtime,ClaudeCode,Chat'; $args[1].ReleaseBundlePath = (New-TestBundle -Components 'Layer', 'Wheelhouse').Zip }; err = '*no Chat component*' }
+    ) {
+        $b = New-TestBundle
+        $ctx = New-TestContext -WithUnattend
+        $ctx.ReleaseBundlePath = $b.Zip; $ctx.PythonInstallerPath = $b.Python; $ctx.BundleComponents = 'Runtime,Chat'
+        & $setup $b $ctx
+        { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot } | Should -Throw $err
+        $script:Calls | Should -Not -Contain 'mount-iso'
+    }
+
+    It 'refuses a bundle whose files do not match its manifest' {
+        $b = New-TestBundle -Tamper { param($f) Set-Content -LiteralPath (Join-Path $f 'shell/GuildaShell.exe') -Value 'patched' }
+        $ctx = New-TestContext -WithUnattend
+        $ctx.ReleaseBundlePath = $b.Zip; $ctx.PythonInstallerPath = $b.Python; $ctx.BundleComponents = 'Runtime'
+        { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot } | Should -Throw '*Changed: shell/GuildaShell.exe*'
+    }
+
+    It 'refuses a bundle of another version than this checkout' {
+        $b = New-TestBundle -Version '0.9.0'
+        $ctx = New-TestContext -WithUnattend
+        $ctx.ReleaseBundlePath = $b.Zip; $ctx.PythonInstallerPath = $b.Python; $ctx.BundleComponents = 'Runtime'
+        { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot } | Should -Throw '*bundle is GuildaOS 0.9.0*Check out the tag v0.9.0*'
+    }
+
+    It 'checks the bundle again at stage 06' {
+        $b = New-TestBundle
+        $ctx = New-TestContext
+        $ctx.ReleaseBundlePath = $b.Zip; $ctx.PythonInstallerPath = $b.Python; $ctx.BundleComponents = 'Runtime'
+        $null = Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot -To 5
+        Add-Content -LiteralPath (Join-Path $ctx.BundleDir 'Install-GuildaOS.ps1') -Value 'Write-Host planted'
+        { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot -From 6 -To 6 } | Should -Throw '*changed since stage 01*Changed: Install-GuildaOS.ps1*'
     }
 }
 

@@ -93,3 +93,5 @@ práctica. Linux = la edición Linux de GuildaOS (Ubuntu 26.04 + KDE Plasma) sal
 | Actualizar una aplicación | actualizador propio con UAC, winget | `apt`/`dnf` como root | W10 |
 | Origen comprobable de una compilación | atestaciones de GitHub, SBOM | compilaciones reproducibles, SBOM | W10 |
 | Fijar dependencias por contenido | `requirements.txt` con `--hash`, acciones por SHA | hashes en el fichero `Packages` firmado de `apt` | W10b |
+| Instalar software en el primer arranque | `FirstLogonCommands` en `autounattend.xml` | `cloud-init` (`runcmd`), preseed `late_command` | W10c |
+| Desempaquetar un archivo sin salir de la carpeta | comprobar cada ruta del zip (zip slip) | `tar` quita `/` y `..` por defecto | W10c |

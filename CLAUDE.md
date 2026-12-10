@@ -85,4 +85,5 @@ pwsh ./build.ps1 -Task Test
 | `guilda update` (GitHub Releases feed) | `src/guilda-core/guilda_core/update.py` (ADR-0019) |
 | Developer guides (add a provider / tool / profile) | `docs/dev/` |
 | Supply chain: SHA-pinned actions, Dependabot, wheelhouse hash lock (`Update-GuildaWheelhouseLock.ps1`, `check_wheelhouse_lock.py`) | `.github/dependabot.yml`, `tools/release/wheelhouse/` (ADR-0020) |
+| Final ISO (release bundle + Python inside, installed at first sign-in) | `builder/stages/01-verify.ps1`, `06-inject.ps1`, `07-unattend.ps1`, `docs/user/{es/iso-final,en/final-iso}.md` (ADR-0021) |
 | Threat model | `docs/security/threat-model.md` |
