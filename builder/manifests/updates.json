@@ -1,5 +1,45 @@
 {
   "schemaVersion": 1,
   "description": "Updates integrated by builder stage 04, per Windows version. Fill each entry from the Microsoft Update Catalog (https://www.catalog.update.microsoft.com): open the KB, choose the x64 package for your version, copy the download link (url), the file name and the SHA-256 (compute it with Get-FileHash after downloading once if the catalog does not show it). kind: SSU | Checkpoint | LCU | DotNet. A Checkpoint needs the LCU it leads to, with a higher order. Keep only the latest LCU per version. Fields: kb, title, kind, order, windowsVersion (e.g. 26H2), arch (x64), url, fileName, sha256, source, verifiedOn (YYYY-MM-DD). With no entry for a version, stage 04 is skipped and Windows Update updates the system after installing.",
-  "updates": []
+  "updates": [
+    {
+      "kb": "KB5043080",
+      "title": "Checkpoint cumulative update, prerequisite listed by the Catalog with KB5135566 (Windows 11, version 26H2, x64)",
+      "kind": "Checkpoint",
+      "order": 10,
+      "windowsVersion": "26H2",
+      "arch": "x64",
+      "url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/d8b7f92b-bd35-4b4c-96e5-46ce984b31e0/public/windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu",
+      "fileName": "windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu",
+      "sha256": "819632610a101af11c72907fb13ff05b5fb4222c0e263ee9a03bcc1d1d5f26a4",
+      "source": "https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=b2ea196b-c857-4cbd-a4b8-13e062022fd3",
+      "verifiedOn": "2026-12-10"
+    },
+    {
+      "kb": "KB5135566",
+      "title": "2026-12 Cumulative Update for Windows 11, version 26H2 for x64-based Systems (KB5135566) (26300.10248)",
+      "kind": "LCU",
+      "order": 20,
+      "windowsVersion": "26H2",
+      "arch": "x64",
+      "url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/bc04a60a-d5af-48ed-92e6-6b6192fa7869/public/windows11.0-kb5135566-x64_3252a3d27b5f97cc344b68f79473bc2e82cac65d.msu",
+      "fileName": "windows11.0-kb5135566-x64_3252a3d27b5f97cc344b68f79473bc2e82cac65d.msu",
+      "sha256": "cdd81f105b9c08a3151f6efbb15401bb66289613bbbc81127f97fc8143e347d4",
+      "source": "https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=b2ea196b-c857-4cbd-a4b8-13e062022fd3",
+      "verifiedOn": "2026-12-10"
+    },
+    {
+      "kb": "KB5137299",
+      "title": "2026-12 Cumulative Update for .NET Framework 3.5 and 4.8.1 for Windows 11, version 26H2 for x64 (KB5137299)",
+      "kind": "DotNet",
+      "order": 30,
+      "windowsVersion": "26H2",
+      "arch": "x64",
+      "url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/51f1bd05-8077-4c13-910d-ec8425783132/public/windows11.0-kb5137299-x64-ndp481_39076c826f79cf5f914c7765254f17ee244de294.msu",
+      "fileName": "windows11.0-kb5137299-x64-ndp481_39076c826f79cf5f914c7765254f17ee244de294.msu",
+      "sha256": "ce24ba9600f2cbe80ecfb77f62b7ace19f65b5fa4afc8c0b93c26909716fb111",
+      "source": "https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=556e7fdd-6b2b-432a-a4ae-380165dabd0e",
+      "verifiedOn": "2026-12-10"
+    }
+  ]
 }

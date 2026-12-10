@@ -126,7 +126,7 @@ Describe 'Get-GuildaBuildStage' {
 Describe 'Get-GuildaUpdateManifest' {
     BeforeEach { $script:M = Join-Path $TestDrive "u-$([guid]::NewGuid()).json" }
 
-    It 'accepts the empty manifest shipped in the repo' {
+    It 'accepts the manifest shipped in the repo' {
         (Get-GuildaUpdateManifest -Path (Join-Path $RepoRoot 'builder/manifests/updates.json')).schemaVersion | Should -Be 1
     }
     It 'accepts a checkpoint followed by its LCU and a .NET update' {
