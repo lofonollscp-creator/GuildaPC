@@ -61,7 +61,7 @@ BeforeAll {
         Mock -ModuleName Guilda.Builder Get-GuildaWimImage { @([pscustomobject]@{ Index = 1; Name = 'Windows 11 Home' }, [pscustomobject]@{ Index = 6; Name = 'Windows 11 Pro' }) }
         Mock -ModuleName Guilda.Builder Export-GuildaWimImage { $script:Calls.Add("export:$SourceIndex"); Set-Content -LiteralPath $DestinationImagePath -Value 'exported wim' }
         Mock -ModuleName Guilda.Builder Mount-GuildaWim { $script:Calls.Add("mount-wim:$Index"); $null = New-Item -ItemType Directory -Path $MountDir -Force }
-        Mock -ModuleName Guilda.Builder Dismount-GuildaWim { $script:Calls.Add($(if ($PSBoundParameters['Save']) { 'dismount-save' } else { 'dismount-discard' })) }
+        Mock -ModuleName Guilda.Builder Dismount-GuildaWim { $script:Calls.Add($(if (Get-Variable -Name Save -ValueOnly -ErrorAction Ignore) { 'dismount-save' } else { 'dismount-discard' })) }
         Mock -ModuleName Guilda.Builder Save-GuildaDownload {
             $script:Calls.Add("download:$(Split-Path -Leaf $Destination)")
             $null = New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force
