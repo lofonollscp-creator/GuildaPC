@@ -1,6 +1,6 @@
 # ADR-0019: W10: release bundle, installer, signing and `guilda update`
 
-- **Status:** proposed (to be accepted by the owner at the end of W10)
+- **Status:** accepted (by the owner at the end of W10, 2026-12-10)
 - **Date:** 2026-12-10
 - **Milestone:** W10
 
