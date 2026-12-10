@@ -67,9 +67,10 @@ el resto de esta guía:
 .\builder\New-GuildaFinalIso.ps1 -IsoPath D:\iso\Win11_26H2_Spanish_x64.iso -ExpectedSha256 <sha256> -UnattendUserName guilda -Target VM
 ```
 
-`-Target PC` hace la versión para el PC físico (Setup te pregunta el disco). Si aún no has etiquetado,
-lanza el workflow a mano (Actions → *release* → *Run workflow* sobre la rama), que compila y atestigua
-sin crear release, y pasa su número de ejecución con `-RunId <id>`. Después sigue en el paso 5
+`-Target PC` hace la versión para el PC físico (Setup te pregunta el disco). `-RunId <id>` toma el
+bundle del artefacto de una ejecución del workflow en lugar de la release. Una ejecución a mano
+(Actions → *release* → *Run workflow*) compila y atestigua sin crear release, pero GitHub solo la ofrece
+cuando `release.yml` está en la rama por defecto del repositorio. Después sigue en el paso 5
 ("Qué comprobar").
 
 ## 3. Descarga lo demás (todo oficial)

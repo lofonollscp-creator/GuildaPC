@@ -65,9 +65,10 @@ the rest of this guide:
 .\builder\New-GuildaFinalIso.ps1 -IsoPath D:\iso\Win11_26H2_English_x64.iso -ExpectedSha256 <sha256> -UnattendUserName guilda -Target VM
 ```
 
-`-Target PC` builds the physical PC version (Setup asks for the disk). If you have not tagged yet, start
-the workflow by hand (Actions → *release* → *Run workflow* on the branch). It builds and attests without
-creating a release; pass its run number with `-RunId <id>`. Then continue at step 5 ("Check").
+`-Target PC` builds the physical PC version (Setup asks for the disk). `-RunId <id>` takes the bundle
+from a workflow run's artifact instead of the release. A run started by hand (Actions → *release* →
+*Run workflow*) builds and attests without creating a release. GitHub offers it only when `release.yml`
+is on the repository's default branch. Then continue at step 5 ("Check").
 
 ## 3. Download the rest (all official)
 
