@@ -113,7 +113,7 @@ def test_read_errors_after_open(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     def fail(fd: int, n: int) -> bytes:
         raise OSError(5, "I/O error")
 
-    monkeypatch.setattr(attachments.os, "read", fail)
+    monkeypatch.setattr("guilda_core.attachments.os.read", fail)
     assert reason([str(tmp_path / "t")]) == "unreadable"
 
 
