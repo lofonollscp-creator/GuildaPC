@@ -1,4 +1,4 @@
-# Threat model: GuildaPrivSvc (W5), the UI boundary (W6), attachments, Tauri and Explorer (W6b)
+# Threat model: GuildaPrivSvc (W5), the UI boundary (W6), attachments, Tauri and Explorer (W6b), MCP (W7)
 
 Scope: the boundary between the unprivileged assistant (`guilda-core`, running as the user) and
 `GuildaPrivSvc`, the only GuildaOS component with privileges. Decisions are in
@@ -111,5 +111,6 @@ of the test signing certificate.
 
 
 See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md),
-[`docs/verification/2026-12-w6.md`](../verification/2026-12-w6.md) and
-[`docs/verification/2026-12-w6b.md`](../verification/2026-12-w6b.md).
+[`docs/verification/2026-12-w6.md`](../verification/2026-12-w6.md),
+[`docs/verification/2026-12-w6b.md`](../verification/2026-12-w6b.md) and
+[`docs/verification/2026-12-w7.md`](../verification/2026-12-w7.md).

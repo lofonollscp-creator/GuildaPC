@@ -70,7 +70,7 @@ Describe 'Skill validation' {
 
 Describe 'Claude Code paths and registration' {
     It 'uses the managed folder under Program Files' {
-        Get-GuildaClaudeManagedRoot -ProgramFiles 'C:\Program Files' | Should -Be (Join-Path 'C:\Program Files' 'ClaudeCode')
+        Get-GuildaClaudeManagedRoot -ProgramFiles 'C:\Program Files' | Should -Be ([IO.Path]::Join('C:\Program Files', 'ClaudeCode'))
     }
 
     It 'recognises only its own CLAUDE.md' {

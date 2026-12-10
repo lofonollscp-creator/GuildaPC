@@ -189,7 +189,7 @@ def test_list_option_prints_the_tools(monkeypatch: pytest.MonkeyPatch, home: Pat
 
 def test_stdio_end_to_end(tmp_path: Path) -> None:
     """The real executable over stdio: initialize, then list the tools, as Claude Code would."""
-    messages = [
+    messages: list[dict[str, Any]] = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize",
          "params": {"protocolVersion": "2025-06-18", "capabilities": {},
                     "clientInfo": {"name": "test", "version": "0"}}},
@@ -197,8 +197,27 @@ def test_stdio_end_to_end(tmp_path: Path) -> None:
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
     ]
     env = {**os.environ, "APPDATA": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path)}
-    proc = subprocess.run([sys.executable, "-m", "guilda_mcp"], input="".join(json.dumps(m) + "\n" for m in messages),
-                          capture_output=True, text=True, timeout=60, env=env, check=False)
-    replies = {r["id"]: r for r in map(json.loads, proc.stdout.splitlines()) if "id" in r}
-    assert replies[1]["result"]["serverInfo"]["name"] == "guilda", proc.stderr
+    # Like a real client, keep stdin open until the answers arrive: EOF ends the session.
+    proc = subprocess.Popen([sys.executable, "-m", "guilda_mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, env=env)
+    assert proc.stdin is not None and proc.stdout is not None
+    replies: dict[int, Any] = {}
+    try:
+        for message in messages:
+            proc.stdin.write(json.dumps(message) + "\n")
+            proc.stdin.flush()
+            if "id" in message:
+                while message["id"] not in replies:
+                    line = proc.stdout.readline()
+                    assert line, "the server closed its output"
+                    reply = json.loads(line)
+                    if "id" in reply:
+                        replies[reply["id"]] = reply
+    finally:
+        proc.stdin.close()
+        proc.wait(timeout=30)
+        proc.stdout.close()
+        if proc.stderr is not None:
+            proc.stderr.close()
+    assert replies[1]["result"]["serverInfo"]["name"] == "guilda"
     assert "fs_read" in {t["name"] for t in replies[2]["result"]["tools"]}

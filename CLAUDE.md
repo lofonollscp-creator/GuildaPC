@@ -65,11 +65,13 @@ pwsh ./build.ps1 -Task Test
 | Unattended install generator | `provisioning/unattend/` |
 | Branding sources / generated assets | `provisioning/branding/` (`tools/branding/build_assets.py`) |
 | ISO builder (stages, update manifest, drivers) | `builder/New-GuildaIso.ps1`, `builder/stages/`, `builder/manifests/updates.json`, `builder/drivers/` (ADR-0011) |
-| AI core / CLI (Python, `pip install -e src/guilda-core[dev] -e src/guilda-cli`) | `src/guilda-core/`, `src/guilda-cli/` (ADR-0012) |
+| AI core / CLI (Python, `pip install -e src/guilda-core[dev] -e src/guilda-cli -e src/guilda-mcp`) | `src/guilda-core/`, `src/guilda-cli/` (ADR-0012) |
 | Privileged service (.NET 10, `dotnet test --solution src/guilda-privsvc/Guilda.PrivSvc.slnx`) / installer | `src/guilda-privsvc/`, `provisioning/privsvc/` (ADR-0013) |
 | Protocol v1 schema / conformance vectors | `src/guilda-core/protocol/` (ADR-0014) |
 | WinUI 3 shell / client library (`dotnet test --solution src/guilda-ui/winui/Guilda.Ui.slnx`) | `src/guilda-ui/winui/` (ADR-0014) |
 | GuildaAI PowerShell module (Ctrl+G, Terminal profile) | `src/guilda-pwsh/GuildaAI/` |
 | Tauri chat window (Rust client + Svelte 5, `cargo test --workspace`, `npm test` in `app/`) | `src/guilda-ui/tauri/` (ADR-0015) |
 | Explorer menu DLL / sparse package / VM-only install script | `src/guilda-ui/explorer/`, `provisioning/explorer/` (ADR-0015) |
+| MCP server (`pip install -e src/guilda-mcp`) | `src/guilda-mcp/` (ADR-0016) |
+| System CLAUDE.md, skills, Claude Code setup script | `provisioning/claude/` (ADR-0016) |
 | Threat model | `docs/security/threat-model.md` |

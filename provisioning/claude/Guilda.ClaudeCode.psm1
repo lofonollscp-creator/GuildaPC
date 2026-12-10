@@ -27,7 +27,7 @@ function Get-GuildaClaudeManagedRoot {
     [OutputType([string])]
     param([string]$ProgramFiles = $env:ProgramFiles)
     if (-not $ProgramFiles) { throw 'ProgramFiles is not set: this is a Windows path.' }
-    Join-Path $ProgramFiles 'ClaudeCode'
+    [IO.Path]::Join($ProgramFiles, 'ClaudeCode')
 }
 
 function Test-GuildaClaudeMd {
