@@ -290,6 +290,43 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
         $script:Packages | Should -HaveCount 0
     }
 
+    It 'checks local packages, copies them into layer\local and records them in build.json' {
+        $ctx = New-TestContext
+        $pkgRoot = Join-Path $TestDrive "local-$([guid]::NewGuid())"
+        $pkg = Join-Path $pkgRoot 'Guilda.Local.MyTools'
+        $null = New-Item -ItemType Directory -Path (Join-Path $pkg 'files') -Force
+        "@{ Name = 'Guilda.Local.MyTools'; Version = '1.2.0'; Description = 'Test'; Settings = @(@{ Id = 'local.mytools.note'; Type = 'File'; Description = 'A note'; Source = 'files/note.txt'; Destination = '{GuildaData}\local\note.txt' }) }" |
+            Set-Content -LiteralPath (Join-Path $pkg 'package.psd1')
+        'note' | Set-Content -LiteralPath (Join-Path $pkg 'files/note.txt')
+        $ctx.LocalPackagesPath = $pkgRoot
+
+        $r = Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot -To 6
+        $inject = $r.stages | Where-Object { $_.stage -eq '06-inject' }
+        $inject.status | Should -Be 'Done'
+        $inject.message | Should -BeLike '*1 local package(s)*'
+        $script:Calls | Should -Contain "copy:$pkg"
+        $built = Get-Content (Join-Path $ctx.MountDir 'ProgramData/GuildaOS/layer/build.json') -Raw | ConvertFrom-Json
+        @($built.localPackages) | Should -HaveCount 1
+        $built.localPackages[0].name | Should -Be 'Guilda.Local.MyTools'
+        $built.localPackages[0].version | Should -Be '1.2.0'
+        @($built.localPackages[0].files.path) | Should -Contain 'files/note.txt'
+        @($built.localPackages[0].files.sha256) | ForEach-Object { $_ | Should -Match '^[0-9a-f]{64}$' }
+    }
+
+    It 'stops the build when a local package is not valid' {
+        $ctx = New-TestContext
+        $pkgRoot = Join-Path $TestDrive "local-$([guid]::NewGuid())"
+        $pkg = Join-Path $pkgRoot 'Guilda.Local.Bad'
+        $null = New-Item -ItemType Directory -Path $pkg -Force
+        "@{ Name = 'Guilda.Local.Bad'; Version = '1.0.0'; Description = 'Test'; Settings = @() }" | Set-Content -LiteralPath (Join-Path $pkg 'package.psd1')
+        "Invoke-Expression 'bcdedit /set x'" | Set-Content -LiteralPath (Join-Path $pkg 'Guilda.Local.Bad.psm1')
+        $ctx.LocalPackagesPath = $pkgRoot
+
+        { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot -To 6 } | Should -Throw '*Guilda.Local.Bad is not valid*forbidden-command: Invoke-Expression*'
+        $script:Calls | Should -Not -Contain "copy:$pkg"
+        $script:Calls | Should -Contain 'dismount-discard'
+    }
+
     It 'exports an install.esd to install.wim before mounting' {
         Initialize-FakeBuilder -Esd
         $ctx = New-TestContext

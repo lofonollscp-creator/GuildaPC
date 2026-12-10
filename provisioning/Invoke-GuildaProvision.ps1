@@ -14,6 +14,11 @@
     Optional packages are skipped unless listed in -IncludeOptional ('*' = all of them).
 
     -WhatIf (or -Mode Test) only reports what would change. -Undo reverts a run from its journal.
+
+    -LocalPackage applies one of your local packages (W9, ADR-0018) instead of a shipped profile: its settings,
+    the shipped settings it Includes (with its Overrides replacing them by Id) and its PowerShell module, which
+    is installed for all users. Packages are read from this PC's overlay (%ProgramData%\GuildaOS\overlay\packages,
+    filled by GuildaPrivSvc), or from the copy an ISO carried (%ProgramData%\GuildaOS\layer\local).
 .EXAMPLE
     .\provisioning\Invoke-GuildaProvision.ps1 -Profile base -WhatIf
 .EXAMPLE
@@ -22,6 +27,8 @@
     .\provisioning\Invoke-GuildaProvision.ps1 -Profile full -IncludeOptional office.libreoffice, dev.vs-buildtools
 .EXAMPLE
     .\provisioning\Invoke-GuildaProvision.ps1 -Profile pentest -AcceptLegalNotice   # after reading the notice
+.EXAMPLE
+    .\provisioning\Invoke-GuildaProvision.ps1 -LocalPackage Guilda.Local.MyTools -WhatIf
 .EXAMPLE
     .\provisioning\Invoke-GuildaProvision.ps1 -Undo            # undo the latest run
 .EXAMPLE
@@ -35,6 +42,12 @@ param(
     [Parameter(ParameterSetName = 'Apply', Position = 0)]
     [Alias('Profile')]
     [ValidatePattern('^[a-z0-9][a-z0-9-]{0,31}$')][string]$ProfileName = 'base',
+
+    [Parameter(ParameterSetName = 'Apply')]
+    [ValidatePattern('^Guilda\.Local\.[A-Z][A-Za-z0-9]{1,39}$')][string]$LocalPackage,
+
+    # Where local packages are looked for; by default the overlay, then the ISO's copy.
+    [Parameter(ParameterSetName = 'Apply')][string[]]$LocalRoot,
 
     [Parameter(ParameterSetName = 'Apply')]
     [ValidateSet('Apply', 'Test')][string]$Mode = 'Apply',
@@ -134,7 +147,21 @@ switch ($PSCmdlet.ParameterSetName) {
             $UserTarget = @($UserTarget | Where-Object { $_ -ne 'DefaultUser' })
         }
 
-        $definition = Get-GuildaProfile -Name $ProfileName -ProfilesRoot (Join-Path $provisioningRoot 'profiles')
+        if ($LocalPackage) {
+            if ($PSBoundParameters.ContainsKey('ProfileName')) { throw 'Give either -Profile or -LocalPackage, not both.' }
+            Import-Module (Join-Path $provisioningRoot 'local/Guilda.LocalPackage.psm1') -Force
+            if (-not $LocalRoot) { $LocalRoot = @((Join-Path $guildaData 'overlay\packages'), (Join-Path $guildaData 'layer\local')) }
+            $root = $LocalRoot | Where-Object { Test-Path -LiteralPath (Join-Path $_ $LocalPackage) -PathType Container } | Select-Object -First 1
+            if (-not $root) { throw "Local package $LocalPackage is not in $($LocalRoot -join ' or '). Put it in the overlay first: guilda local apply $LocalPackage" }
+            $definition = Get-GuildaLocalPackage -Name $LocalPackage -LocalRoot $root -ProfilesRoot (Join-Path $provisioningRoot 'profiles') -Analyzer IfAvailable
+            foreach ($o in $definition.OverrideDiff) {
+                # Never merged: the local setting wins, and the shipped one is shown so an update's change is seen.
+                Write-Host "Override $($o.Id): shipped $($o.Shipped)" -ForegroundColor DarkYellow
+                Write-Host "           local   $($o.Local)" -ForegroundColor DarkYellow
+            }
+        } else {
+            $definition = Get-GuildaProfile -Name $ProfileName -ProfilesRoot (Join-Path $provisioningRoot 'profiles')
+        }
         foreach ($notice in $definition.LegalNotices) {
             Write-Host ''
             Write-Host $notice -ForegroundColor Yellow
@@ -163,7 +190,7 @@ switch ($PSCmdlet.ParameterSetName) {
             }
             if (-not $NoRestorePoint) {
                 $ok = $false
-                try { $ok = New-GuildaRestorePoint -Description "GuildaOS: before profile $ProfileName" } catch {
+                try { $ok = New-GuildaRestorePoint -Description "GuildaOS: before profile $($definition.Name)" } catch {
                     Write-Warning "Restore point failed: $($_.Exception.Message)"
                 }
                 if (-not $ok) {

@@ -3,6 +3,8 @@
 #   %ProgramData%\GuildaOS\layer\provisioning   the provisioning engine and profiles
 #   %ProgramData%\GuildaOS\layer\tools\common   its shared helpers
 #   %ProgramData%\GuildaOS\setup\PowerShell-x64.msi   (only with a first-logon profile)
+#   %ProgramData%\GuildaOS\layer\local\<pkg>    local packages from -LocalPackagesPath (W9), checked first;
+#                                               applied after installing with Invoke-GuildaProvision -LocalPackage
 #   %ProgramData%\GuildaOS\layer\build.json     what was built from what
 # Drivers from -DriverPath (builder/drivers) are added with Add-WindowsDriver.
 # The profile itself runs at the first sign-in (FirstLogonCommands, stage 07): it needs a user,
@@ -31,11 +33,25 @@ if ($Context['DriverPath']) {
     if ($drivers -gt 0) { Add-GuildaImageDriver -MountDir $Context.MountDir -DriverPath $Context.DriverPath -Confirm:$false }
 }
 
+# W9: local packages, each checked again here (the builder never trusts the folder it is given).
+$packages = @()
+if ($Context['LocalPackagesPath']) {
+    Import-Module (Join-Path $Context.RepoRoot 'provisioning/local/Guilda.LocalPackage.psm1') -Force
+    $localDir = Join-Path $layer 'local'
+    foreach ($dir in Get-ChildItem -LiteralPath $Context.LocalPackagesPath -Directory) {
+        $check = Test-GuildaLocalPackage -Path $dir.FullName -Analyzer IfAvailable -ProfilesRoot (Join-Path $Context.RepoRoot 'provisioning/profiles')
+        if (-not $check.Ok) { throw "Local package $($dir.Name) is not valid:`n - $($check.Problems -join "`n - ")" }
+        Copy-GuildaDirectory -Source $dir.FullName -Destination (Join-Path $localDir $dir.Name) -Confirm:$false
+        $packages += [ordered]@{ name = $check.Name; version = $check.Version; files = @($check.Files | ForEach-Object { [ordered]@{ path = $_.Path; sha256 = $_.Sha256 } }) }
+    }
+}
+
 [ordered]@{
     schemaVersion = 1; buildId = $Context.BuildId; gitCommit = $Context['GitCommit']; sourceIsoSha256 = $Context['IsoSha256']
     edition = $Context.ImageName; windowsVersion = $Context.WindowsVersion; firstLogonProfile = $Context['FirstLogonProfile']
+    localPackages = @($packages)
     createdUtc = (Get-Date).ToUniversalTime().ToString('o')
-} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $layer 'build.json') -Encoding utf8
+} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $layer 'build.json') -Encoding utf8
 
-@{ Status = 'Done'; Message = "Layer injected$(if ($msi) { ' with the PowerShell 7 MSI' }); $drivers driver .inf file(s)"
-    Data = @{ drivers = $drivers; powershellMsi = [bool]$msi } }
+@{ Status = 'Done'; Message = "Layer injected$(if ($msi) { ' with the PowerShell 7 MSI' }); $drivers driver .inf file(s); $(@($packages).Count) local package(s)"
+    Data = @{ drivers = $drivers; powershellMsi = [bool]$msi; localPackages = @($packages | ForEach-Object { $_.name }) } }

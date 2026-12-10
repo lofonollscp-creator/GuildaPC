@@ -9,7 +9,7 @@
       03 mount      mount install.wim
       04 updates    integrate the updates of builder/manifests/updates.json (hash + signature checked)
       05 debloat    remove the base profile's Store-reinstallable apps (protected list enforced)
-      06 inject     copy the GuildaOS layer (+ PowerShell 7 MSI, drivers) to %ProgramData%\GuildaOS
+      06 inject     copy the GuildaOS layer (+ PowerShell 7 MSI, drivers, local packages) to %ProgramData%\GuildaOS
       07 unattend   autounattend.xml with a local account and the first-logon profile
       08 cleanup    StartComponentCleanup (no ResetBase)
       09 export     save, unmount and export the edition alone
@@ -43,6 +43,8 @@ param(
     [Parameter(ParameterSetName = 'New')][string]$PowerShellMsiPath,
     [Parameter(ParameterSetName = 'New')][ValidatePattern('^[a-z0-9][a-z0-9-]{0,31}$')][string]$DebloatProfile = 'base',
     [Parameter(ParameterSetName = 'New')][string]$DriverPath,
+    # W9 (ADR-0018): a folder of local packages (Guilda.Local.<Name>\), each checked, copied to layer\local.
+    [Parameter(ParameterSetName = 'New')][string]$LocalPackagesPath,
     [Parameter(ParameterSetName = 'New')][string]$UnattendUserName,
     [Parameter(ParameterSetName = 'New')][ValidateSet('es-ES', 'ca-ES', 'en-US')][string]$UILanguage = 'es-ES',
     [Parameter(ParameterSetName = 'New')][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,14}$')][string]$ComputerName = 'GUILDAOS',
@@ -87,7 +89,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Resume') {
         ExpectedSha256 = $ExpectedSha256; IsoManifestPath = (Join-Path $PSScriptRoot 'manifests/iso-hashes.json')
         UpdatesManifestPath = (Join-Path $PSScriptRoot 'manifests/updates.json')
         ImageName = $ImageName; WindowsVersion = $WindowsVersion; FirstLogonProfile = $FirstLogonProfile; DebloatProfile = $DebloatProfile
-        PowerShellMsiPath = $PowerShellMsiPath; DriverPath = $DriverPath; AdkRoot = $AdkRoot; NoBootPrompt = [bool]$NoBootPrompt
+        PowerShellMsiPath = $PowerShellMsiPath; DriverPath = $DriverPath; LocalPackagesPath = $LocalPackagesPath; AdkRoot = $AdkRoot; NoBootPrompt = [bool]$NoBootPrompt
         Label = 'GUILDAOS_W11'; MinFreeGB = 40; GitCommit = "$gitCommit"; Mounted = $false
     }
     if ($UnattendUserName) {

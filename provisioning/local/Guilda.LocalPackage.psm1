@@ -227,6 +227,16 @@ function Test-GuildaLocalPackage {
     & $report
 }
 
+function ConvertTo-GuildaSettingText {
+    <# .SYNOPSIS One line describing a setting (keys sorted, descriptions left out), to compare shipped and local. #>
+    [OutputType([string])]
+    param([Parameter(Mandatory)][hashtable]$Setting)
+    $parts = foreach ($k in ($Setting.Keys | Where-Object { $_ -notin 'Description', 'Explain', 'Linux', 'SourceRoot' } | Sort-Object)) {
+        "$k=$(ConvertTo-Json -InputObject $Setting[$k] -Compress -Depth 4)"
+    }
+    $parts -join '; '
+}
+
 function Get-GuildaLocalPackage {
     <#
     .SYNOPSIS
@@ -258,6 +268,7 @@ function Get-GuildaLocalPackage {
     }
     $overrides = @($data['Overrides'] | Where-Object { $_ })
     $overridden = [Collections.Generic.List[string]]::new()
+    $diff = [Collections.Generic.List[object]]::new()
     foreach ($s in @($data['Settings'] | Where-Object { $null -ne $_ })) {
         $copy = @{} + $s
         if ($copy.Type -eq 'File') { $copy['SourceRoot'] = $dir }
@@ -265,6 +276,7 @@ function Get-GuildaLocalPackage {
             $index = -1
             for ($i = 0; $i -lt $settings.Count; $i++) { if ($settings[$i].Id -eq $copy.Id) { $index = $i; break } }
             if ($index -lt 0) { throw "Local package '$Name': Overrides lists '$($copy.Id)', which no included profile has." }
+            $diff.Add([pscustomobject]@{ Id = $copy.Id; Shipped = (ConvertTo-GuildaSettingText $settings[$index]); Local = (ConvertTo-GuildaSettingText $copy) })
             $settings[$index] = $copy
             $overridden.Add($copy.Id)
         } else {
@@ -277,7 +289,7 @@ function Get-GuildaLocalPackage {
     }
     $dupes = $settings | Group-Object { $_.Id } | Where-Object Count -GT 1
     if ($dupes) { throw "Duplicate setting Id(s) in local package '$Name': $(($dupes.Name) -join ', ')" }
-    @{ Name = $Name; Description = $data.Description; Version = $data.Version; Settings = @($settings); LegalNotices = @($notices); Overridden = @($overridden) }
+    @{ Name = $Name; Description = $data.Description; Version = $data.Version; Settings = @($settings); LegalNotices = @($notices); Overridden = @($overridden); OverrideDiff = @($diff) }
 }
 
 Export-ModuleMember -Function Test-GuildaLocalPackageName, Find-GuildaForbiddenCode, Test-GuildaLocalPackage, Get-GuildaLocalPackage

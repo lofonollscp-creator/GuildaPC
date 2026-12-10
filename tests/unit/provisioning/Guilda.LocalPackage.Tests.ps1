@@ -254,6 +254,11 @@ Describe 'Get-GuildaLocalPackage' {
         $index = [array]::IndexOf(@($base.Settings.Id), 'privacy.diagnostic-data')
         $def.Settings[$index].Value | Should -Be 3
         $def.Overridden | Should -Be @('privacy.diagnostic-data')
+        @($def.OverrideDiff) | Should -HaveCount 1
+        $o = $def.OverrideDiff[0]
+        $o.Shipped | Should -BeLike '*Value=1*'
+        $o.Local | Should -BeLike '*Value=3*'
+        $o.Local | Should -Not -BeLike '*Description*'
         @($def.Settings | Where-Object Type -EQ 'PowerShellModule') | Should -HaveCount 0
     }
 
