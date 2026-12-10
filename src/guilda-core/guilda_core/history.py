@@ -178,7 +178,7 @@ class HistoryStore:
     def save(self, conversation_id: str, messages: list[Message], *, provider: str, model: str,
              created: str | None = None) -> dict[str, Any]:
         first_user = next((m.text for m in messages if m.role == "user" and m.text), "")
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC).isoformat(timespec="microseconds")  # fixed width, so strings sort by time
         record = {
             "format": FORMAT,
             "id": conversation_id,
@@ -231,7 +231,7 @@ class HistoryStore:
             found.append({"id": conversation_id, "title": record["title"], "updated": record["updated"],
                           "provider": record["provider"], "model": record["model"],
                           "messages": len(record["messages"]), "readable": True})
-        found.sort(key=lambda r: str(r["updated"]), reverse=True)
+        found.sort(key=lambda r: (str(r["updated"]), str(r["id"])), reverse=True)
         return found
 
     def delete(self, conversation_id: str) -> bool:

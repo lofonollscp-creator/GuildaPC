@@ -87,6 +87,9 @@ undo from the UI".
 - **Toasts** (`AppNotificationManager`) say an approval is waiting when the chat window is hidden.
   Clicking one opens the window.
 - **Single instance:** a `Local\GuildaOS.Shell` mutex. A second start just shows the window.
+- **Bindings use `{Binding}`, not `x:Bind`.** The XAML compiler could not resolve x:Bind paths on the
+  plain .NET view-model types from `Guilda.Ui.Client` (verification log). The view model raises
+  `PropertyChanged` either way.
 - **UI strings are English only for now.** They will be localised with the installer (W10).
 
 ### Terminal (`src/guilda-pwsh/GuildaAI/`, `guilda suggest`)

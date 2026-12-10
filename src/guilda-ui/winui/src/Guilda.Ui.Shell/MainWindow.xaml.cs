@@ -92,7 +92,7 @@ public sealed partial class MainWindow : Window
         ProviderBox.SelectedItem = _provider;
         _filling = false;
         UndoSystemItem.IsEnabled = info.Privileged;
-        Bindings.Update();
+        Root.DataContext = viewModel;
         UpdateSendButton();
         await viewModel.OpenAsync(new SessionOpenParams(Provider: _provider)).ConfigureAwait(true);
     }
