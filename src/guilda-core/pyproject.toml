@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "guilda-core"
+version = "0.4.0"
+description = "GuildaOS AI core: providers, sessions, tools and policies"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.19,<3",
+    "openai>=3.66,<4",
+    "mistralai>=3.11,<4",
+    "keyring>=25.7,<26",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9.2", "mypy>=2.4", "ruff>=0.17"]
+
+# One line per provider: name = "module:factory". See docs/user/en/guilda-core.md.
+[project.entry-points."guilda_core.providers"]
+anthropic = "guilda_core.providers.anthropic:create"
+openai = "guilda_core.providers.openai_compatible:create_openai"
+openrouter = "guilda_core.providers.openai_compatible:create_openrouter"
+ollama = "guilda_core.providers.openai_compatible:create_ollama"
+compatible = "guilda_core.providers.openai_compatible:create_compatible"
+mistral = "guilda_core.providers.mistral:create"
+
+[tool.setuptools.packages.find]
+include = ["guilda_core*"]
+
+[tool.setuptools.package-data]
+guilda_core = ["py.typed"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

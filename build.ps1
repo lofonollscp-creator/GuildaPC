@@ -60,6 +60,9 @@ function Invoke-Lint {
     } elseif ($script:CIMode) { $failures.Add('ruff not installed') }
     else { Write-Warning 'ruff not installed; skipping' }
 
+    Write-Host '== mypy --strict (Python packages)' -ForegroundColor Cyan
+    Invoke-PythonPackage -Module mypy -Arguments @('--strict', '.')
+
     Write-Host '== SPDX headers' -ForegroundColor Cyan
     $missing = Get-RepoFile -Include '*.ps1', '*.psm1', '*.sh', '*.py', '*.cs', '*.rs', '*.ts' |
         Where-Object { -not (Select-String -LiteralPath $_.FullName -Pattern 'SPDX-License-Identifier:' -SimpleMatch -List) }
@@ -67,6 +70,32 @@ function Invoke-Lint {
         $missing | ForEach-Object { Write-Host "missing SPDX header: $($_.FullName.Substring($root.Length + 1))" }
         $failures.Add("SPDX: $(@($missing).Count) file(s) without header")
     } else { Write-Host 'clean' -ForegroundColor Green }
+}
+
+function Invoke-PythonPackage {
+    # Runs a Python tool inside each package of src/ (guilda-core, guilda-cli...). The packages must be
+    # installed first: pip install -e src/guilda-core[dev] -e src/guilda-cli
+    param([string]$Module, [string[]]$Arguments)
+    $python = $env:GUILDA_PYTHON ?? $(if ($IsWindows) { 'python' } else { 'python3' })
+    $packages = @(Get-ChildItem -Path (Join-Path $root 'src') -Filter 'pyproject.toml' -Recurse -Depth 1 -ErrorAction SilentlyContinue)
+    if ($packages.Count -eq 0) { Write-Host 'no Python packages'; return }
+    if (-not (Get-Command $python -ErrorAction SilentlyContinue)) {
+        if ($script:CIMode) { $failures.Add("$Module`: $python not found") } else { Write-Warning "$python not found; skipping $Module" }
+        return
+    }
+    & $python -c "import $Module, guilda_core" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        $msg = "$Module or the packages are not installed (pip install -e src/guilda-core[dev] -e src/guilda-cli)"
+        if ($script:CIMode) { $failures.Add($msg) } else { Write-Warning "$msg; skipping" }
+        return
+    }
+    foreach ($p in $packages) {
+        Push-Location $p.DirectoryName
+        try {
+            & $python -m $Module @Arguments
+            if ($LASTEXITCODE -ne 0) { $failures.Add("$Module`: $($p.Directory.Name)") }
+        } finally { Pop-Location }
+    }
 }
 
 function Invoke-Test {
@@ -86,6 +115,9 @@ function Invoke-Test {
     }
     $result = Invoke-Pester -Configuration $config
     if ($result.FailedCount -gt 0 -or $result.Result -ne 'Passed') { $failures.Add("Pester: $($result.FailedCount) failed") }
+
+    Write-Host '== pytest (Python packages)' -ForegroundColor Cyan
+    Invoke-PythonPackage -Module pytest -Arguments @('-q')
 
     Write-Host '== shell tests' -ForegroundColor Cyan
     if ($IsWindows) {

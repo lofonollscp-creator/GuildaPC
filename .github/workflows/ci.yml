@@ -15,10 +15,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install shellcheck and ruff
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install shellcheck and the Python packages
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck
-          pipx install ruff
+          python -m pip install -e "src/guilda-core[dev]" -e src/guilda-cli
       - name: Install PowerShell modules
         shell: pwsh
         run: |
@@ -38,6 +41,11 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the Python packages
+        run: python -m pip install -e "src/guilda-core[dev]" -e src/guilda-cli
       - name: Install PowerShell modules
         shell: pwsh
         run: |

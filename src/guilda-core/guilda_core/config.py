@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: Apache-2.0
+"""core.toml: system file (%ProgramData%) overridden by the user file (%APPDATA%)."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+DEFAULTS: dict[str, Any] = {
+    "assistant": {
+        "provider": "anthropic",
+        "max_tool_rounds": 8,
+        "autonomy": "cautious",
+        "system_prompt": "",
+    },
+    "tools": {
+        # T1 writes are confined to this folder; empty = the user's profile folder.
+        "write_root": "",
+    },
+    "providers": {
+        # Owner's choice (ADR-0012). The other providers have no default model on purpose.
+        "anthropic": {"model": "claude-sonnet-5-5", "effort": "medium", "max_tokens": 16000, "fallbacks": True},
+        "openai": {"max_tokens": 16000},
+        "openrouter": {"base_url": "https://openrouter.ai/api/v1", "max_tokens": 16000},
+        "ollama": {"base_url": "http://localhost:11434/v1", "max_tokens": 8192},
+        "compatible": {"max_tokens": 8192},
+        "mistral": {"max_tokens": 16000},
+    },
+}
+
+AUTONOMY_PROFILES = ("cautious", "balanced", "autonomous", "free-admin")
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class ProviderConfig:
+    name: str
+    model: str | None
+    max_tokens: int
+    options: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CoreConfig:
+    data: dict[str, Any]
+    sources: tuple[Path, ...] = ()
+
+    @property
+    def default_provider(self) -> str:
+        return str(self.data["assistant"]["provider"])
+
+    @property
+    def max_tool_rounds(self) -> int:
+        return int(self.data["assistant"]["max_tool_rounds"])
+
+    @property
+    def autonomy(self) -> str:
+        return str(self.data["assistant"]["autonomy"])
+
+    @property
+    def system_prompt(self) -> str:
+        return str(self.data["assistant"]["system_prompt"])
+
+    @property
+    def write_root(self) -> Path:
+        root = str(self.data["tools"]["write_root"])
+        return Path(root).expanduser() if root else Path.home()
+
+    def provider(self, name: str) -> ProviderConfig:
+        raw = dict(self.data["providers"].get(name, {}))
+        model = raw.pop("model", None)
+        max_tokens = int(raw.pop("max_tokens", 16000))
+        return ProviderConfig(name=name, model=str(model) if model else None, max_tokens=max_tokens, options=raw)
+
+
+def default_paths() -> tuple[Path, Path]:
+    """(system, user) locations of core.toml."""
+    if sys.platform == "win32":
+        program_data = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
+        app_data = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming")))
+        return program_data / "GuildaOS" / "core.toml", app_data / "GuildaOS" / "core.toml"
+    return Path("/etc/guildaos/core.toml"), Path.home() / ".config" / "guildaos" / "core.toml"
+
+
+def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def _validate(data: dict[str, Any]) -> None:
+    assistant = data["assistant"]
+    if assistant["autonomy"] not in AUTONOMY_PROFILES:
+        raise ConfigError(f"assistant.autonomy must be one of {', '.join(AUTONOMY_PROFILES)}")
+    if not isinstance(assistant["max_tool_rounds"], int) or not 1 <= assistant["max_tool_rounds"] <= 50:
+        raise ConfigError("assistant.max_tool_rounds must be an integer between 1 and 50")
+    for name, provider in data["providers"].items():
+        if not isinstance(provider, dict):
+            raise ConfigError(f"providers.{name} must be a table")
+        if any(k.lower() in ("api_key", "key", "token", "password", "secret") for k in provider):
+            raise ConfigError(f"providers.{name}: API keys never go in core.toml; use 'guilda key set {name}'")
+
+
+def load_config(paths: tuple[Path, ...] | None = None) -> CoreConfig:
+    """Load the defaults, then each existing file in order (later files win)."""
+    data = DEFAULTS
+    used: list[Path] = []
+    for path in paths if paths is not None else default_paths():
+        if path.is_file():
+            with path.open("rb") as fh:
+                try:
+                    data = _merge(data, tomllib.load(fh))
+                except tomllib.TOMLDecodeError as exc:
+                    raise ConfigError(f"{path}: {exc}") from exc
+            used.append(path)
+    _validate(data)
+    return CoreConfig(data=data, sources=tuple(used))
