@@ -392,7 +392,7 @@ Describe 'Microsoft signer check' {
             if ($Issuer) { $from = $now.AddDays(-1); $to = $now.AddMonths(6) } else { $from = $now.AddDays(-2); $to = $now.AddYears(2) }
             if ($Issuer) {
                 $serial = [byte[]](1..8)
-                $req.Create($Issuer, $from, $to, $serial).CopyWithPrivateKey($key)
+                $req.Create($Issuer, $from, $to, $serial)   # the leaf never signs, so no private key
             } else {
                 $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $false, 0, $true))
                 $req.CreateSelfSigned($from, $to)

@@ -17,7 +17,7 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 | **W1** | Provisioning engine with journal/undo, `base` profile (privacy, Copilot/Recall off, branding), autounattend | ✅ code done · ⏳ VM acceptance |
 | **W2** | Software profiles (essentials, web, office, dev, full): Brave, Chrome, VS Code (telemetry off by policy), Claude Desktop/Code, Microsoft 365 Apps, toolchains, WSL2 | ✅ code done · ⏳ VM acceptance |
 | **W3** | Local ISO builder: verified official ISO → integrated updates, conservative debloat, GuildaOS layer, `autounattend.xml`, hybrid BIOS+UEFI ISO ([guide](docs/user/en/builder.md)) | ✅ code done · ⏳ VM acceptance |
-| **W4** | AI core (`guilda-core`) and `guilda` CLI: Claude (Sonnet 5.5 default), OpenAI, Mistral, OpenRouter, Ollama, OpenAI-compatible; T0/T1 tools with undo; keys in Credential Manager ([guide](docs/user/en/assistant.md)) | ✅ code done · ⏳ real-provider check |
+| **W4** | AI core (`guilda-core`) and `guilda` CLI: Claude (Sonnet 5.5 default), OpenAI, Mistral, Gemini, OpenRouter, Ollama, OpenAI-compatible; opt-in provider fallback; cost estimates; T0/T1 tools with undo; keys in Credential Manager ([guide](docs/user/en/assistant.md)) | ✅ code done · ⏳ real-provider check |
 | W5–W10 | Privileged service, UI, MCP, pentest, self-modification, release | — |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).

@@ -45,6 +45,43 @@ Only Claude has a default model. For the other providers, pick a model from `gui
 
 If `core.toml` contains an API key, `guilda` refuses to start.
 
+Gemini uses a Google AI Studio key (`guilda key set gemini`) and a model from `guilda models -p gemini`.
+
+### Fallback provider
+
+When the chosen provider fails **before showing anything**, `guilda` can carry on with the next provider in a list. That covers no network, no key, a rejected key, an unknown model, a rate limit or a server error.
+
+```toml
+[assistant]
+fallback = ["openai", "ollama"]   # tried in this order; each needs its own model
+```
+
+- It is **off by default**, because switching sends the conversation to another company.
+- When it switches, you see a notice.
+- Every new message tries your preferred provider first.
+- There is no switch when the answer had already started, or when the request itself is invalid (400).
+- `guilda chat --no-fallback` turns it off for one session.
+
+### Approximate cost
+
+`guilda chat` ends with the token counts and an approximate cost, such as `~0.0123 USD`. To see the price table, run `guilda prices`.
+
+- **Claude:** prices are built in, from Anthropic's documentation, with the date they were checked.
+- **Ollama:** costs 0.
+- **Any other model:** set the price yourself from the provider's page. Without one, the cost shows as `cost unknown`, never a guess.
+
+```toml
+[pricing."model-name"]
+input = 1.25        # USD per million input tokens
+output = 10
+cache_read = 0.125  # optional
+cache_write = 1.5   # optional
+
+[cost]
+currency = "EUR"
+rate = 0.86         # EUR per USD, set by you; GuildaOS never looks rates up online
+```
+
 ## Tools (W4)
 
 | Tool | Tier | What it does |
@@ -65,4 +102,6 @@ Further safeguards:
 
 What you type, and what the assistant reads to answer you, is sent to the provider you chose. With Ollama or another local server, nothing leaves the PC.
 
-`guilda chat` prints the number of tokens used when it ends.
+With a fallback list, a failure can send the conversation to another provider on that list.
+
+`guilda chat` prints the tokens used and the approximate cost when it ends. What you are actually charged is on each provider's invoice.

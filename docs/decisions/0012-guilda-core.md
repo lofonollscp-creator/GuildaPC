@@ -40,5 +40,16 @@
 
 ## Deferred
 
-Provider routing and fallback between providers, cost accounting in currency (tokens are counted per
-session already), Gemini, vision, and the `%ProgramData%` runtime packaging (W6/W10).
+Vision, and the `%ProgramData%` runtime packaging (W6/W10).
+
+## Addendum 2026-12-10: W4 extension (owner's choice at the end of W4)
+
+The owner asked to extend W4 with Gemini, provider fallback and cost estimates (and, in W3, a stricter
+`.msu` signature check, see ADR-0011 and `docs/verification/2026-12-w3.md`).
+
+| Topic | Decision |
+|---|---|
+| Gemini | Seventh provider, `gemini`, through the official `google-genai` SDK (3.9, `httpx2`), Gemini API with an API key from the Credential Manager. No default model, like the other non-Claude providers. Its own turns are kept in `Message.native` and replayed exactly as received (thought signatures, also on parts with empty text). Turns written by another provider are sent as **text**, never as function-call parts, so no thought signature is ever invented. Tool-call ids made up locally (Gemini sent none) are never sent back. |
+| Fallback | `assistant.fallback = [...]`: providers tried in order when the current one fails **before anything was shown** with no status (network, no key), 401, 403, 404, 408, 409, 429 or 5xx. A 400/413 or a failure after text was shown is raised as before. **Empty by default**: a fallback sends the conversation to another company, so the owner opts in. Every new message starts again with the preferred provider; a provider whose key is missing at start is skipped with a notice. `guilda chat --no-fallback` turns it off. This is on top of Claude's server-side model fallback, which stays. |
+| Usage | `Usage.input_tokens` now means the input neither read from nor written to the cache, for every provider; `cache_write_tokens` added. OpenAI's `cached_tokens` and Gemini's `cachedContentTokenCount` are split out; Gemini's thinking tokens count as output. |
+| Cost | `guilda_core/pricing.py`: USD per million tokens. The built-in table holds **only prices taken from the provider's documentation** (Claude Fable 5.2, Opus 5.5, Sonnet 5.5; 5-minute cache writes). Haiku 5.5 is left out because its price depends on prompt length. Ollama is free. Every other model is priced by the owner under `[pricing."<model>"]`; without a price the session reports "cost unknown", never a guess. `[cost] currency`/`rate` converts at a rate the owner sets; nothing is looked up online. `guilda prices` shows the table. |

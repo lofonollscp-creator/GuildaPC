@@ -57,6 +57,46 @@ base_url = "http://localhost:11434/v1"
 [providers.compatible]        # LM Studio, llama.cpp server...
 base_url = "http://localhost:1234/v1"
 model = "mi-modelo"
+
+[providers.gemini]            # clave de Google AI Studio: guilda key set gemini
+model = "<elige uno de 'guilda models -p gemini'>"
+```
+
+### Proveedor de reserva (fallback)
+
+Si el proveedor elegido falla **antes de mostrar nada** (sin red, sin clave, clave rechazada, modelo
+inexistente, límite de uso o servidor caído), `guilda` puede seguir con el siguiente de una lista:
+
+```toml
+[assistant]
+fallback = ["openai", "ollama"]   # en este orden; cada uno necesita su model
+```
+
+- Está **desactivado por defecto**: al cambiar de proveedor, la conversación se envía a otra empresa.
+- Verás un aviso: `[anthropic failed (...); continuing with openai · gpt-...]`.
+- Cada mensaje nuevo vuelve a intentarlo primero con tu proveedor preferido.
+- Si un error llega con la respuesta ya a medias, o la petición es inválida (400), no se cambia.
+- `guilda chat --no-fallback` lo desactiva para una sesión.
+
+### Coste aproximado
+
+Al salir de `guilda chat` verás los tokens y un coste aproximado, por ejemplo `~0.0123 USD`.
+
+- `guilda prices` muestra la tabla de precios (dólares por millón de tokens).
+- Solo trae precios de Claude, tomados de la documentación de Anthropic con su fecha. Ollama cuesta 0.
+- Para cualquier otro modelo pon tú el precio de su web; si no, verás `cost unknown`, nunca una cifra
+  inventada:
+
+```toml
+[pricing."nombre-del-modelo"]
+input = 1.25        # USD por millón de tokens de entrada
+output = 10
+cache_read = 0.125  # opcional
+cache_write = 1.5   # opcional
+
+[cost]
+currency = "EUR"
+rate = 0.86         # euros por dólar; lo fijas tú, GuildaOS no consulta tipos de cambio
 ```
 
 Solo Claude trae un modelo por defecto; para los demás eliges tú uno de la lista, porque sus nombres
@@ -80,5 +120,6 @@ cambian a menudo. Si pones una clave en `core.toml`, `guilda` se niega a arranca
 ## Privacidad y coste
 
 Lo que escribes y lo que el asistente lee para responderte se envía al proveedor elegido. Con Ollama
-o un servidor local no sale nada del equipo. Al salir de `guilda chat` se muestran los tokens usados;
-cada proveedor cobra según sus tarifas.
+o un servidor local no sale nada del equipo. Con el proveedor de reserva activado,
+un fallo puede enviar la conversación a otro proveedor de tu lista. Al salir de `guilda chat` se
+muestran los tokens usados y el coste aproximado; lo que cuenta es la factura de cada proveedor.
