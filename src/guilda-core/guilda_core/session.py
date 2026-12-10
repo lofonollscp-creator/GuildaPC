@@ -3,15 +3,14 @@
 
 from __future__ import annotations
 
-import asyncio
-import inspect
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 
-from guilda_core.policy import Approver, Decision, Policy
+from guilda_core.policy import Approver, Policy
 from guilda_core.pricing import Price, Spend
 from guilda_core.providers.base import Provider
-from guilda_core.tools.base import Tool, ToolError, ToolRegistry, validate_input
+from guilda_core.runner import run_tool
+from guilda_core.tools.base import ToolRegistry
 from guilda_core.types import (
     Attachment,
     ChatRequest,
@@ -156,41 +155,5 @@ class Session:
                 self._use(index)
                 yield ProviderSwitched(route.name, self.routes[index].name, self.routes[index].model, str(exc))
 
-    async def _approve(self, tool: Tool, call: ToolUse, reason: str) -> bool:
-        if self.approver is None:
-            return False
-        answer = self.approver(tool, call.input, reason)
-        if inspect.isawaitable(answer):
-            answer = await answer
-        return answer is True
-
     async def _run(self, call: ToolUse) -> tuple[ToolStarted, ToolResult]:
-        tool = self.tools.get(call.name)
-        if tool is None:
-            return ToolStarted(call, "unknown"), ToolResult(call.id, f"unknown tool '{call.name}'", is_error=True)
-        errors = validate_input(tool.input_schema, call.input)
-        if errors:
-            return ToolStarted(call, "invalid"), ToolResult(call.id, "invalid input: " + "; ".join(errors), True)
-        verdict = self.policy.evaluate(tool)
-        reason = verdict.reason
-        if verdict.decision == Decision.ASK and tool.preview is not None and self.approver is not None:
-            try:
-                # Previews and handlers may block (a pipe, a disk): they run off the event loop.
-                reason = f"{reason}\n{await asyncio.to_thread(tool.preview, call.input)}"
-            except ToolError as exc:
-                return ToolStarted(call, "refused"), ToolResult(call.id, str(exc), is_error=True)
-        if verdict.decision == Decision.DENY or (
-            verdict.decision == Decision.ASK and not await self._approve(tool, call, reason)
-        ):
-            return ToolStarted(call, "denied"), ToolResult(call.id, f"not allowed: {verdict.reason}", is_error=True)
-        try:
-            output = await asyncio.to_thread(tool.handler, call.input)
-        except ToolError as exc:
-            return ToolStarted(call, "allowed"), ToolResult(call.id, str(exc), is_error=True)
-        except OSError as exc:
-            return ToolStarted(call, "allowed"), ToolResult(call.id, f"{type(exc).__name__}: {exc}", is_error=True)
-        if tool.untrusted_output:
-            # The content cannot close the tag early.
-            output = output.replace("</untrusted", "&lt;/untrusted")
-            output = f'<untrusted source="{tool.name}">\n{output}\n</untrusted>'
-        return ToolStarted(call, "allowed"), ToolResult(call.id, output)
+        return await run_tool(self.tools, self.policy, self.approver, call)

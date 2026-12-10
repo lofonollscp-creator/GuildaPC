@@ -76,7 +76,7 @@ function Invoke-Lint {
 
 function Invoke-PythonPackage {
     # Runs a Python tool inside each package of src/ (guilda-core, guilda-cli...). The packages must be
-    # installed first: pip install -e src/guilda-core[dev] -e src/guilda-cli
+    # installed first: pip install -e src/guilda-core[dev] -e src/guilda-cli -e src/guilda-mcp
     param([string]$Module, [string[]]$Arguments)
     $python = $env:GUILDA_PYTHON ?? $(if ($IsWindows) { 'python' } else { 'python3' })
     $packages = @(Get-ChildItem -Path (Join-Path $root 'src') -Filter 'pyproject.toml' -Recurse -Depth 1 -ErrorAction SilentlyContinue)
@@ -87,7 +87,7 @@ function Invoke-PythonPackage {
     }
     & $python -c "import $Module, guilda_core" 2>$null
     if ($LASTEXITCODE -ne 0) {
-        $msg = "$Module or the packages are not installed (pip install -e src/guilda-core[dev] -e src/guilda-cli)"
+        $msg = "$Module or the packages are not installed (pip install -e src/guilda-core[dev] -e src/guilda-cli -e src/guilda-mcp)"
         if ($script:CIMode) { $failures.Add($msg) } else { Write-Warning "$msg; skipping" }
         return
     }
