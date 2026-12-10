@@ -10,6 +10,7 @@ BeforeAll {
     $script:Stubs = @{
         'Get-WinGetPackage'       = {
             param([string]$Id, [string]$MatchOption)
+            if ($MatchOption -ne 'Equals') { throw "expected an exact match, got '$MatchOption'" }
             $f = Get-Variable -Name GuildaWingetFake -Scope Global -ValueOnly
             if ($f.Installed.ContainsKey($Id)) { [pscustomobject]@{ Id = $Id; InstalledVersion = $f.Installed[$Id] } }
         }
