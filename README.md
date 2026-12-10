@@ -18,7 +18,8 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 | **W2** | Software profiles (essentials, web, office, dev, full): Brave, Chrome, VS Code (telemetry off by policy), Claude Desktop/Code, Microsoft 365 Apps, toolchains, WSL2 | ✅ code done · ⏳ VM acceptance |
 | **W3** | Local ISO builder: verified official ISO → integrated updates, conservative debloat, GuildaOS layer, `autounattend.xml`, hybrid BIOS+UEFI ISO ([guide](docs/user/en/builder.md)) | ✅ code done · ⏳ VM acceptance |
 | **W4** | AI core (`guilda-core`) and `guilda` CLI: Claude (Sonnet 5.5 default), OpenAI, Mistral, Gemini, OpenRouter, Ollama, OpenAI-compatible; opt-in provider fallback; cost estimates; T0/T1 tools with undo; keys in Credential Manager ([guide](docs/user/en/assistant.md)) | ✅ code done · ⏳ real-provider check |
-| W5–W10 | Privileged service, UI, MCP, pentest, self-modification, release | — |
+| **W5** | `GuildaPrivSvc`: privileged Windows service with a typed API (services, HKLM policies, winget), pipe restricted to `GuildaUsers`, plan hashes, double approval, exact undo (`guilda undo --system`), daily restore point, hash-chained audit; T2 tools in the assistant ([guide](docs/user/en/system-changes.md), [ADR-0013](docs/decisions/0013-guilda-privsvc.md), [threat model](docs/security/threat-model.md)) | ✅ code done · ⏳ VM check |
+| W6–W10 | UI, MCP, pentest, self-modification, release | — |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
 Operational summary for AI agents: [`CLAUDE.md`](CLAUDE.md).
@@ -99,10 +100,20 @@ guilda chat "¿Cuánto espacio libre tengo?"
 
 Guides: [es](docs/user/es/asistente.md) · [en](docs/user/en/assistant.md).
 
+## System changes (W5)
+
+```powershell
+dotnet publish src/guilda-privsvc/src/Guilda.PrivSvc -c Release -r win-x64 --self-contained false -o out/privsvc
+.\provisioning\privsvc\Install-GuildaPrivSvc.ps1 -SourcePath out\privsvc -Member $env:USERNAME   # elevated, in the VM
+guilda undo --system --list
+```
+
+Guides: [es](docs/user/es/cambios-de-sistema.md) · [en](docs/user/en/system-changes.md).
+
 ## Development
 
 ```bash
-pwsh ./build.ps1            # lint + tests (PSScriptAnalyzer, Pester, shellcheck, shell tests)
+pwsh ./build.ps1            # lint + tests (PSScriptAnalyzer, Pester, ruff, mypy, pytest, dotnet, shellcheck)
 pwsh ./build.ps1 -Task Lint
 pwsh ./build.ps1 -Task Test
 ```

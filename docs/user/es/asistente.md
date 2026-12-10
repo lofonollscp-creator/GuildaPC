@@ -114,8 +114,10 @@ cambian a menudo. Si pones una clave en `core.toml`, `guilda` se niega a arranca
   `*.key`, bases de KeePass, el almacén de credenciales o las contraseñas del navegador.
 - Lo que lee de archivos se marca como **contenido no confiable**: el modelo debe tratarlo como datos,
   no como órdenes (defensa ante *prompt injection*).
-- Los cambios de sistema (T2) y los críticos (T3) se **rechazan** hasta que exista el servicio
-  privilegiado `GuildaPrivSvc` (hito W5).
+- Los **cambios de sistema (T2)** pasan por el servicio `GuildaPrivSvc`, piden tu aprobación dos
+  veces y se deshacen con `guilda undo --system`. Las herramientas solo aparecen si el servicio está
+  instalado. Ver [Cambios de sistema](cambios-de-sistema.md).
+- Los **cambios críticos (T3) se rechazan siempre**: hazlos tú a mano.
 
 ## Privacidad y coste
 

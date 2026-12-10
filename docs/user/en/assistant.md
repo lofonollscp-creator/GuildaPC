@@ -96,7 +96,8 @@ Further safeguards:
 
 - **Secret files are never read.** This covers `.env`, SSH keys, `*.pem`/`*.key`, KeePass databases, credential stores and browser password stores.
 - **File contents are labelled as untrusted.** The model must treat them as data, not as instructions.
-- **System changes (T2) and critical changes (T3) are refused** until `GuildaPrivSvc` exists, in milestone W5.
+- **System changes (T2)** go through the `GuildaPrivSvc` service, need your approval twice and can be undone with `guilda undo --system`. The tools only appear when the service is installed. See [System changes](system-changes.md).
+- **Critical changes (T3) are always refused**: make them yourself by hand.
 
 ## Privacy and cost
 
