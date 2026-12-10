@@ -74,7 +74,9 @@ function Copy-GuildaFolder {
 }
 
 function New-GuildaShortcut {
+    [CmdletBinding(SupportsShouldProcess)]
     param([string]$Name, [string]$Target, [string]$Arguments = '')
+    if (-not $PSCmdlet.ShouldProcess((Join-Path $programs "$Name.lnk"), "Create a Start menu shortcut to $Target")) { return }
     $null = New-Item -ItemType Directory -Path $programs -Force
     $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut((Join-Path $programs "$Name.lnk"))
@@ -85,16 +87,18 @@ function New-GuildaShortcut {
 }
 
 function Set-GuildaMachinePath {
+    [CmdletBinding(SupportsShouldProcess)]
     param([switch]$Remove)
+    if (-not $PSCmdlet.ShouldProcess('machine PATH', "$(if ($Remove) { 'Remove' } else { 'Add' }) $bin")) { return }
     $current = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $wanted = Get-GuildaPathValue -Current $current -Folder $bin -Remove:$Remove
     if ($wanted -ne $current) { [Environment]::SetEnvironmentVariable('Path', $wanted, 'Machine') }
 }
 
 function Find-GuildaPython {
-    param([string]$Version)
+    param([string]$Version, [string]$Preferred)
     $candidates = [Collections.Generic.List[string]]::new()
-    if ($PythonPath) { $candidates.Add($PythonPath) }
+    if ($Preferred) { $candidates.Add($Preferred) }
     $candidates.Add((Join-Path $env:ProgramFiles ('Python' + $Version.Replace('.', '') + '\python.exe')))
     $launcher = Join-Path $env:SystemRoot 'py.exe'
     if (Test-Path -LiteralPath $launcher) {
@@ -189,11 +193,11 @@ if ('Runtime' -in $chosen) {
     Write-Step 'Runtime (guilda-core, guilda, guilda-mcp)'
     $wheelhouse = Join-Path $bundle 'wheelhouse'
     $pyVersion = Get-GuildaWheelhousePython -Wheelhouse $wheelhouse
-    $python = Find-GuildaPython -Version $pyVersion
+    $python = Find-GuildaPython -Version $pyVersion -Preferred $PythonPath
     if (-not $python -and $InstallPython -and $PSCmdlet.ShouldProcess("Python $pyVersion", 'Install for all users with winget')) {
         Invoke-Checked 'winget' @('install', '--id', "Python.Python.$pyVersion", '--exact', '--scope', 'machine', '--silent',
             '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
-        $python = Find-GuildaPython -Version $pyVersion
+        $python = Find-GuildaPython -Version $pyVersion -Preferred $PythonPath
     }
     if (-not $python) {
         if ($WhatIfPreference) { Write-Warning "Python $pyVersion for all users was not found; the real run needs it (-InstallPython)." }

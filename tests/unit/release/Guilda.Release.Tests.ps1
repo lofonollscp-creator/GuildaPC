@@ -188,7 +188,7 @@ Describe 'Signature check of a signed release' {
         $files | Should -Not -Contain 'Microsoft.WindowsAppRuntime.dll'
     }
     It 'passes when every file is validly signed by one subject' {
-        $sig = { param($File) [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=GuildaOS' } } }
+        $sig = { param($File) [pscustomobject]@{ Path = $File; Status = 'Valid'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=GuildaOS' } } }
         $r = Test-GuildaBundleSignature -Path $Folder -Component $Components -GetSignature $sig
         $r.Ok | Should -BeTrue
         $r.Subject | Should -Be 'CN=GuildaOS'
