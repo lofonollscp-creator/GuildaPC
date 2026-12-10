@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Release candidate builds (W10, ADR-0019). A tag vX.Y.Z[-rc.N] that matches VERSION builds the bundle on
+# Windows, signs it when Artifact Signing is configured, attests it, and creates a DRAFT GitHub release.
+# Nothing is published: the owner reviews the draft and presses Publish.
+#
+# Signing is off until the repository variable GUILDA_SIGNING is 'true' and these are set:
+#   variables  AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (OIDC, no client secret),
+#              ARTIFACT_SIGNING_ENDPOINT (e.g. https://weu.codesigning.azure.net),
+#              ARTIFACT_SIGNING_ACCOUNT, ARTIFACT_SIGNING_PROFILE
+# See docs/user/en/release.md.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build, sign, attest, draft
+    runs-on: windows-2025
+    environment: release
+    permissions:
+      contents: write        # the draft release
+      id-token: write        # OIDC for Azure and for the attestations
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: The tag matches VERSION
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw VERSION).Trim()
+          if ("${{ github.ref_name }}" -ne "v$version") { throw "Tag ${{ github.ref_name }} does not match VERSION ($version)." }
+
+      - name: Tests
+        shell: pwsh
+        run: |
+          python -m pip install -e "src/guilda-core[dev]" -e src/guilda-cli -e src/guilda-mcp
+          Install-Module Pester -MinimumVersion 5.6 -Force -Scope CurrentUser -SkipPublisherCheck
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          ./build.ps1 -Task Test -CI
+
+      - name: Build the components
+        shell: pwsh
+        run: ./tools/release/Build-GuildaRelease.ps1 -Step Components -Out out/release
+
+      - name: Stage the bundle
+        id: stage
+        shell: pwsh
+        run: ./tools/release/Build-GuildaRelease.ps1 -Step Stage -Out out/release
+
+      - name: Sign in to Azure (signing only)
+        if: vars.GUILDA_SIGNING == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign GuildaOS binaries and scripts (Artifact Signing)
+        if: vars.GUILDA_SIGNING == 'true'
+        uses: azure/artifact-signing-action@v1
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files-folder: ${{ steps.stage.outputs.stage }}
+          files-folder-filter: exe,dll,ps1,psm1
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+
+      - name: Check the signatures
+        if: vars.GUILDA_SIGNING == 'true'
+        shell: pwsh
+        run: |
+          Import-Module ./tools/release/Guilda.Bundle.psm1
+          $r = Test-GuildaBundleSignature -Path "${{ steps.stage.outputs.stage }}" -Component PrivSvc, Shell, Chat
+          if (-not $r.Ok) { throw ($r.Problems -join "`n") }
+          "Signed by $($r.Subject)"
+
+      - name: Complete the bundle (manifest, zip, SHA256SUMS)
+        id: bundle
+        shell: pwsh
+        run: >
+          ./tools/release/Build-GuildaRelease.ps1 -Step Complete -Out out/release -GitCommit "${{ github.sha }}"
+          -Signed:$${{ vars.GUILDA_SIGNING == 'true' }}
+
+      - name: SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with:
+          path: ${{ steps.stage.outputs.stage }}
+          format: cyclonedx-json
+          output-file: out/release/GuildaOS-${{ steps.bundle.outputs.version }}-sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Build provenance attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ steps.bundle.outputs.zip }}
+
+      - name: SBOM attestation
+        uses: actions/attest-sbom@v2
+        with:
+          subject-path: ${{ steps.bundle.outputs.zip }}
+          sbom-path: out/release/GuildaOS-${{ steps.bundle.outputs.version }}-sbom.cdx.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GuildaOS-${{ steps.bundle.outputs.version }}
+          path: |
+            ${{ steps.bundle.outputs.zip }}
+            out/release/SHA256SUMS
+            out/release/*.cdx.json
+            out/release/release-notes.md
+
+      - name: Draft GitHub release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.bundle.outputs.version }}"
+          $flags = @('--draft', '--verify-tag', '--title', "GuildaOS $v", '--notes-file', 'out/release/release-notes.md')
+          if ("${{ steps.bundle.outputs.prerelease }}" -eq 'true') { $flags += '--prerelease' }
+          gh release create "v$v" @flags "${{ steps.bundle.outputs.zip }}" out/release/SHA256SUMS "out/release/GuildaOS-$v-sbom.cdx.json"

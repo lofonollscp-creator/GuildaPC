@@ -49,7 +49,7 @@ Describe 'Explorer menu package manifest' {
 
 Describe 'Package version' {
     It 'pads to four parts' -ForEach @(
-        @{ In = '0.8'; Out = '0.8.0.0' }, @{ In = '0.8.0'; Out = '0.8.0.0' }, @{ In = '1.2.3.4'; Out = '1.2.3.4' }
+        @{ In = '0.8'; Out = '0.8.0.0' }, @{ In = '0.8.0'; Out = '0.8.0.0' }, @{ In = '1.2.3.4'; Out = '1.2.3.4' }, @{ In = '1.0.0-rc.1'; Out = '1.0.0.0' }
     ) {
         ConvertTo-GuildaPackageVersion -Version $In | Should -Be $Out
     }

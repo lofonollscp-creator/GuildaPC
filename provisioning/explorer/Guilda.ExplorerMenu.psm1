@@ -35,10 +35,13 @@ function Get-GuildaExplorerMenuRequiredFile {
 function ConvertTo-GuildaPackageVersion {
     <#
     .SYNOPSIS
-        A package version (four parts, each 0-65535) from a product version such as 0.8.0.
+        A package version (four parts, each 0-65535) from a product version such as 0.8.0 or 1.0.0-rc.1.
+    .DESCRIPTION
+        Package versions have no pre-release label, so '-rc.1' is dropped: 1.0.0-rc.1 becomes 1.0.0.0.
     #>
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Version)
+    $Version = $Version -replace '-(alpha|beta|rc)\.\d+$', ''
     if ($Version -notmatch '^\d+(\.\d+){1,3}$') { throw "Not a version: $Version" }
     $parts = @($Version.Split('.') | ForEach-Object { [int]$_ })
     while ($parts.Count -lt 4) { $parts += 0 }

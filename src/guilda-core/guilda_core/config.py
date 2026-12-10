@@ -53,6 +53,14 @@ DEFAULTS: dict[str, Any] = {
         # Test-GuildaLocalPackage.ps1; empty = the copy GuildaOS installs under %ProgramData%\GuildaOS\layer.
         "validator": "",
     },
+    "update": {
+        # W10 (ADR-0019): where 'guilda update' looks for releases (GitHub owner/name).
+        "repo": "lofonollscp-creator/GuildaPC",
+        # Offer pre-releases (release candidates). They are always offered while one is installed.
+        "prerelease": False,
+        # Refuse an update whose build attestation the GitHub CLI cannot verify (needs 'gh' installed).
+        "require_attestation": False,
+    },
     "providers": {
         # Owner's choice (ADR-0012). The other providers have no default model on purpose.
         "anthropic": {"model": "claude-sonnet-5-5", "effort": "medium", "max_tokens": 16000, "fallbacks": True},
@@ -155,6 +163,10 @@ class CoreConfig:
         raw = str(self.data["local"]["validator"])
         return Path(raw).expanduser() if raw else None
 
+    @property
+    def update(self) -> dict[str, Any]:
+        return dict(self.data["update"])
+
     def provider(self, name: str) -> ProviderConfig:
         raw = dict(self.data["providers"].get(name, {}))
         model = raw.pop("model", None)
@@ -212,6 +224,13 @@ def _validate(data: dict[str, Any]) -> None:
     for key in ("repo", "validator"):
         if not isinstance(data["local"][key], str):
             raise ConfigError(f"local.{key} must be a path (text)")
+    update = data["update"]
+    repo_pattern = r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}"
+    if not isinstance(update["repo"], str) or not re.fullmatch(repo_pattern, update["repo"]):
+        raise ConfigError("update.repo must be a GitHub repository such as owner/name")
+    for key in ("prerelease", "require_attestation"):
+        if not isinstance(update[key], bool):
+            raise ConfigError(f"update.{key} must be true or false")
     if not isinstance(data["pricing"], dict):
         raise ConfigError("pricing must be a table of models")
     for model, raw in data["pricing"].items():

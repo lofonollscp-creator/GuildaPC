@@ -12,6 +12,7 @@ from typing import ClassVar
 
 import keyring
 import pytest
+from guilda_core import update as updater
 from guilda_core.config import load_config
 from guilda_core.localrepo import LocalRepo
 from guilda_core.privsvc import PrivSvcError, PrivSvcUnavailable
@@ -29,6 +30,7 @@ from guilda_core.types import (
     TextDelta,
     Usage,
 )
+from guilda_core.update import Downloaded, Installed, Release
 from keyring.backend import KeyringBackend
 
 import guilda_cli.main as cli
@@ -384,3 +386,52 @@ def test_local_apply_and_build_go_through_the_service(monkeypatch: pytest.Monkey
     assert call("local", "build", "--iso", r"D:\iso\w.iso")[0] == 2
     assert call("local", "apply", "Guilda.Local.Other")[0] == 2
     assert "does not exist" in capsys.readouterr().err
+
+
+def _release(version: str) -> Release:
+    return Release(f"v{version}", version, "-" in version, f"## [{version}]\n- things", "https://github.com/o/r/releases",
+                   f"GuildaOS-{version}-win-x64.zip", "https://github.com/z", "https://github.com/s")
+
+
+def test_update_check_reports_a_newer_release(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(cli, "load_config", lambda: load_config(()))
+    monkeypatch.setattr(updater, "installed", lambda: Installed("1.0.0-rc.1", ["Layer"], by_installer=True))
+    seen: list[dict[str, object]] = []
+
+    def latest(settings: dict[str, object], current: Installed, http: object) -> Release | None:
+        seen.append(settings)
+        return _release("1.0.0")
+
+    monkeypatch.setattr(updater, "latest", latest)
+    code, text = call("update", "--check")
+    assert code == 10
+    assert "Installed: GuildaOS 1.0.0-rc.1\n" in text and "Available: GuildaOS 1.0.0 " in text and "- things" in text
+    assert seen[0]["repo"] == "lofonollscp-creator/GuildaPC"
+    monkeypatch.setattr(updater, "latest", lambda settings, current, http: None)
+    assert call("update", "--check") == (0, "Installed: GuildaOS 1.0.0-rc.1\nYou have the latest version.\n")
+
+
+def test_update_does_not_touch_a_developer_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "load_config", lambda: load_config(()))
+    monkeypatch.setattr(updater, "installed", lambda: Installed("1.0.0-rc.1"))
+    monkeypatch.setattr(updater, "latest", lambda settings, current, http: _release("1.0.0"))
+    monkeypatch.setattr(updater, "download", lambda *a, **k: pytest.fail("must not download"))
+    code, text = call("update", "--yes")
+    assert code == 0
+    assert "(not installed with Install-GuildaOS.ps1)" in text and "run it yourself" in text
+
+
+def test_update_downloads_then_starts_the_elevated_updater(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(cli, "load_config", lambda: load_config(()))
+    current = Installed("1.0.0-rc.1", ["Layer", "Runtime"], by_installer=True)
+    monkeypatch.setattr(updater, "installed", lambda: current)
+    monkeypatch.setattr(updater, "latest", lambda settings, current, http: _release("1.0.0"))
+    monkeypatch.setattr(updater, "default_workdir", lambda: tmp_path)
+    got = Downloaded(tmp_path / "1.0.0" / "GuildaOS-1.0.0-win-x64.zip", "e" * 64, None)
+    monkeypatch.setattr(updater, "download", lambda release, workdir, http, repo, require: got)
+    started: list[list[str]] = []
+    monkeypatch.setattr(updater, "run_elevated", started.append)
+    code, text = call("update", "--yes")
+    assert code == 0
+    assert f"SHA-256 {'e' * 64} matches SHA256SUMS; build attestation not checked" in text
+    assert started and started[0][started[0].index("-Components") + 1] == "Layer,Runtime"

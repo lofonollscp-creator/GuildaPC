@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Any, TextIO
 
 from guilda_core import credentials
+from guilda_core import update as updater
 from guilda_core.app import create_session, open_local_repo, open_provider
 from guilda_core.config import UI_FRONTENDS, ConfigError, CoreConfig, default_paths, load_config, set_string
 from guilda_core.localrepo import LocalRepo, ensure_module_path
@@ -384,6 +385,47 @@ def cmd_ui(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def cmd_update(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
+    """Checks GitHub Releases for a newer GuildaOS and installs it through Update-GuildaOS.ps1 (W10)."""
+    settings = config.update
+    current = updater.installed()
+    out.write(f"Installed: GuildaOS {current.version}"
+              f"{'' if current.by_installer else ' (not installed with Install-GuildaOS.ps1)'}\n")
+    try:
+        release = updater.latest(settings, current, updater.Http())
+    except (OSError, ValueError) as exc:
+        raise updater.UpdateError(f"could not read the releases of {settings['repo']}: {exc}") from exc
+    if release is None:
+        out.write("You have the latest version.\n")
+        return 0
+    label = " (pre-release)" if release.prerelease else ""
+    out.write(f"Available: GuildaOS {release.version}{label}  {release.url}\n\n")
+    out.write(release.notes.strip()[:4000] + "\n\n")
+    if args.check:
+        return 10
+    if not current.by_installer:
+        out.write("This copy was not installed by Install-GuildaOS.ps1: download the release and run it yourself.\n")
+        return 0
+    if not args.yes:
+        if not sys.stdin.isatty():
+            out.write("Run 'guilda update --yes' to install it.\n")
+            return 0
+        out.write(f"Download and install {release.version}? [y/N] ")
+        out.flush()
+        if sys.stdin.readline().strip().lower() not in ("y", "yes", "s", "si", "sí"):
+            return 0
+    workdir = updater.default_workdir() / release.version
+    got = updater.download(release, workdir, updater.Http(), str(settings["repo"]),
+                           bool(settings["require_attestation"]))
+    attestation = {True: "verified", False: "FAILED", None: "not checked (install the GitHub CLI to check it)"}
+    out.write(f"Downloaded {got.zip_path.name}: SHA-256 {got.sha256} matches SHA256SUMS;"
+              f" build attestation {attestation[got.attested]}.\n")
+    command = updater.updater_command(updater.program_files_dir(), got, release.version, current.components)
+    updater.run_elevated(command)
+    out.write("Confirm in the Windows prompt; the installer opens in its own window.\n")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="guilda", description="GuildaOS assistant")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -433,6 +475,10 @@ def build_parser() -> argparse.ArgumentParser:
     local.add_argument("--edition", help="build: the image name, e.g. 'Windows 11 Pro'")
     local.add_argument("--limit", type=int, default=20, help="history: how many commits")
     local.set_defaults(func=cmd_local)
+    upd = sub.add_parser("update", help="check GitHub Releases for a newer GuildaOS and install it")
+    upd.add_argument("--check", action="store_true", help="only say whether there is one (exit code 10 if so)")
+    upd.add_argument("--yes", action="store_true", help="do not ask before downloading")
+    upd.set_defaults(func=cmd_update)
     ui = sub.add_parser("ui", help="show or choose the chat window (winui or tauri)")
     ui.add_argument("action", choices=["show", "set"])
     ui.add_argument("frontend", nargs="?", choices=UI_FRONTENDS)
@@ -446,7 +492,7 @@ def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
     try:
         config = load_config()
         code: int = args.func(config, args, stream)
-    except (ConfigError, ProviderError, KeyError, LookupError, ValueError) as exc:
+    except (ConfigError, ProviderError, KeyError, LookupError, ValueError, updater.UpdateError) as exc:
         sys.stderr.write(f"guilda: {exc}\n")
         return 2
     except KeyboardInterrupt:

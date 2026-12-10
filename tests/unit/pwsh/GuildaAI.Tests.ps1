@@ -19,7 +19,7 @@ Describe 'GuildaAI module' {
 
     It 'has a valid manifest' {
         $manifest = Test-ModuleManifest (Join-Path $RepoRoot 'src/guilda-pwsh/GuildaAI/GuildaAI.psd1')
-        $manifest.Version.ToString() | Should -Be '0.7.0'
+        $manifest.Version.ToString() | Should -Be (Get-Content -Raw (Join-Path $PSScriptRoot '../../../VERSION')).Trim().Split('-')[0]
     }
 }
 

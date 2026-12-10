@@ -1345,7 +1345,7 @@ dependencies = [
 
 [[package]]
 name = "guilda-chat"
-version = "0.8.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "guilda-ui-client",
  "serde",
@@ -1359,7 +1359,7 @@ dependencies = [
 
 [[package]]
 name = "guilda-ui-client"
-version = "0.8.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "serde",
  "serde_json",

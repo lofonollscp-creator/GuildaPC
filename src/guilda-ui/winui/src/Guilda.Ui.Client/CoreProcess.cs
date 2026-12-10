@@ -2,15 +2,16 @@
 namespace Guilda.Ui.Client;
 
 /// <summary>How the tray starts the per-user daemon (owner's choice for W6: the tray launches it and keeps
-/// it alive; until W10 packages a runtime, it uses the Python where guilda-core was installed).</summary>
+/// it alive). Install-GuildaOS.ps1 puts guilda-core in its own environment under Program Files (W10).</summary>
 public static class CoreProcess
 {
     public const string PythonVariable = "GUILDA_CORE_PYTHON";
     // -P: the current folder is not put on sys.path, so a file there cannot shadow a module.
     public static readonly IReadOnlyList<string> Arguments = ["-P", "-m", "guilda_core.server", "--pipe"];
 
-    /// <summary>The interpreter, in order: GUILDA_CORE_PYTHON, the runtime W10 will install under
-    /// Program Files, then pythonw.exe on the user's PATH. Null when none exists.</summary>
+    /// <summary>The interpreter, in order: GUILDA_CORE_PYTHON, the runtime Install-GuildaOS.ps1 creates
+    /// (%ProgramFiles%\GuildaOS\runtime, a Python environment), then pythonw.exe on the user's PATH. Null
+    /// when none exists.</summary>
     public static string? FindPython(Func<string, string?> environment, Func<string, bool> fileExists)
     {
         ArgumentNullException.ThrowIfNull(environment);
@@ -23,7 +24,7 @@ public static class CoreProcess
         var programFiles = environment("ProgramFiles");
         if (!string.IsNullOrEmpty(programFiles))
         {
-            var bundled = Path.Join(programFiles, "GuildaOS", "runtime", "pythonw.exe");
+            var bundled = Path.Join(programFiles, "GuildaOS", "runtime", "Scripts", "pythonw.exe");
             if (fileExists(bundled))
             {
                 return bundled;

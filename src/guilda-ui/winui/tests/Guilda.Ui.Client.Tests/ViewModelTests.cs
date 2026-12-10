@@ -235,8 +235,8 @@ public sealed class CoreProcessTests
         Assert.Null(Find()); // relative PATH entries are never used
         files.Add(Path.Join(Path.GetTempPath(), "py", "pythonw.exe"));
         Assert.Equal(Path.Join(Path.GetTempPath(), "py", "pythonw.exe"), Find());
-        files.Add(Path.Join(Path.GetTempPath(), "pf", "GuildaOS", "runtime", "pythonw.exe"));
-        Assert.Equal(Path.Join(Path.GetTempPath(), "pf", "GuildaOS", "runtime", "pythonw.exe"), Find());
+        files.Add(Path.Join(Path.GetTempPath(), "pf", "GuildaOS", "runtime", "Scripts", "pythonw.exe"));
+        Assert.Equal(Path.Join(Path.GetTempPath(), "pf", "GuildaOS", "runtime", "Scripts", "pythonw.exe"), Find());
         env[CoreProcess.PythonVariable] = "/chosen/python";
         Assert.Null(Find()); // chosen but missing: no silent fallback
         files.Add("/chosen/python");
