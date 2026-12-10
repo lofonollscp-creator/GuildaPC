@@ -21,6 +21,8 @@
 .EXAMPLE
     .\provisioning\Invoke-GuildaProvision.ps1 -Profile full -IncludeOptional office.libreoffice, dev.vs-buildtools
 .EXAMPLE
+    .\provisioning\Invoke-GuildaProvision.ps1 -Profile pentest -AcceptLegalNotice   # after reading the notice
+.EXAMPLE
     .\provisioning\Invoke-GuildaProvision.ps1 -Undo            # undo the latest run
 .EXAMPLE
     .\provisioning\Invoke-GuildaProvision.ps1 -ListRuns
@@ -42,6 +44,9 @@ param(
 
     [Parameter(ParameterSetName = 'Apply')]
     [ValidatePattern('^(\*|[a-z0-9][a-z0-9.-]{1,79})$')][string[]]$IncludeOptional = @(),
+
+    # Profiles with a legal notice (pentest) are applied only after it is accepted; previews just show it.
+    [Parameter(ParameterSetName = 'Apply')][switch]$AcceptLegalNotice,
 
     [Parameter(ParameterSetName = 'Apply')][switch]$NoRestorePoint,
     [Parameter(ParameterSetName = 'Apply')][switch]$RequireRestorePoint,
@@ -130,6 +135,15 @@ switch ($PSCmdlet.ParameterSetName) {
         }
 
         $definition = Get-GuildaProfile -Name $ProfileName -ProfilesRoot (Join-Path $provisioningRoot 'profiles')
+        foreach ($notice in $definition.LegalNotices) {
+            Write-Host ''
+            Write-Host $notice -ForegroundColor Yellow
+            Write-Host ''
+        }
+        if (@($definition.LegalNotices).Count -gt 0 -and $Mode -eq 'Apply') {
+            if (-not $AcceptLegalNotice) { throw "Profile '$($definition.Name)' has a legal notice (above). Read it, then run again with -AcceptLegalNotice." }
+            Write-GuildaLog -Component provision -Message "Legal notice accepted for profile '$($definition.Name)'" -Data @{ user = [Environment]::UserName }
+        }
         $edition = Get-GuildaWindowsEdition
         Write-Host "GuildaOS provisioning: profile '$($definition.Name)' v$($definition.Version) on Windows $edition ($Mode), $(@($definition.Settings).Count) settings."
         if (@($definition.Settings | Where-Object Type -EQ 'WinGetPackage').Count -gt 0) {

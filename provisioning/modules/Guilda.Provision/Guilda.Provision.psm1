@@ -489,9 +489,16 @@ function Get-GuildaProfile {
     $data = Import-PowerShellDataFile -LiteralPath $file
 
     $settings = [System.Collections.Generic.List[hashtable]]::new()
+    $notices = [System.Collections.Generic.List[string]]::new()
     foreach ($inc in @($data['Includes'] | Where-Object { $_ })) {
         $child = Get-GuildaProfile -Name $inc -ProfilesRoot $ProfilesRoot -Chain ($Chain + $Name)
         foreach ($s in $child.Settings) { $settings.Add($s) }
+        foreach ($n in $child.LegalNotices) { if ($n -notin $notices) { $notices.Add($n) } }
+    }
+    # A notice the user must accept before the profile is applied (W8: the pentest profile, spec 7.6).
+    if ($data.ContainsKey('LegalNotice')) {
+        if ($data.LegalNotice -isnot [string] -or $data.LegalNotice.Trim().Length -lt 20) { throw "Profile '$Name': LegalNotice must be a non-empty text." }
+        if ($data.LegalNotice -notin $notices) { $notices.Add($data.LegalNotice) }
     }
     foreach ($s in @($data['Settings'])) {
         Test-GuildaSettingDefinition -Setting $s -Source $Name
@@ -500,7 +507,7 @@ function Get-GuildaProfile {
     $dupes = $settings | Group-Object { $_.Id } | Where-Object Count -GT 1
     if ($dupes) { throw "Duplicate setting Id(s) in profile '$Name': $(($dupes.Name) -join ', ')" }
 
-    @{ Name = $Name; Description = $data['Description']; Version = $data['Version']; Settings = @($settings) }
+    @{ Name = $Name; Description = $data['Description']; Version = $data['Version']; Settings = @($settings); LegalNotices = @($notices) }
 }
 
 # =================================================================================================
