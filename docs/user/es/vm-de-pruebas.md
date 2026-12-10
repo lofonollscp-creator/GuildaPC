@@ -86,6 +86,8 @@ de 2023. **No desactives el Arranque seguro.** Opciones:
 
 En Hyper-V, la plantilla `MicrosoftWindows` se actualiza con Windows Update del anfitrión.
 
+VMware Workstation Pro no tiene scripts, pero hay una guía manual: [Probar la ISO en VMware](vm-vmware.md).
+
 ## Comprobación de aceptación de W0
 
 - [ ] La VM arranca con Arranque seguro activo (en la VM: `Confirm-SecureBootUEFI` devuelve `True`).

@@ -14,6 +14,8 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
   [guide](docs/user/en/final-iso.md)).
 - `builder/New-GuildaFinalIso.ps1`: the final ISO in one command. It downloads the release (or a
   workflow run's artifact), checks its attestation, downloads PowerShell 7 and Python, and runs the builder.
+- A manual guide to test the ISO in VMware Workstation Pro ([guide](docs/user/en/vmware-vm.md), ADR-0006
+  amendment).
 - `New-GuildaTestVM -NestedVirtualization`, so the dev and full profiles' Hyper-V and WSL2 work in the
   test VM.
 

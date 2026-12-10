@@ -57,7 +57,7 @@ pwsh ./build.ps1 -Task Test
 | Decisions | `docs/decisions/NNNN-*.md` |
 | ⚠️ verification log | `docs/verification/` |
 | Windows vs Linux learning journal | `docs/learning/windows-vs-linux.md` |
-| Test VMs | `tools/vm/hyperv/`, `tools/vm/qemu/` |
+| Test VMs | `tools/vm/hyperv/`, `tools/vm/qemu/`; VMware is manual only (`docs/user/{es/vm-vmware,en/vmware-vm}.md`) |
 | Expected official ISO hashes | `builder/manifests/iso-hashes.json` |
 | Metrics experiments | `learning/metrics/` |
 | Provisioning engine / profiles | `provisioning/modules/Guilda.Provision/`, `provisioning/profiles/*.psd1` (ADR-0009, ADR-0010) |

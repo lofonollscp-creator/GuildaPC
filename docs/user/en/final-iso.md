@@ -138,6 +138,8 @@ network, because the profile installs software with winget.
 
 Take a checkpoint before each test (`Save-GuildaVMBaseline`).
 
+Prefer VMware Workstation Pro? Follow [Test the ISO in VMware](vmware-vm.md) instead of the Hyper-V commands.
+
 ## 6. ISO for the physical PC
 
 Build it only when the VM passed everything. For a PC, do **not** use `WipeDisk0`: with `Interactive`,

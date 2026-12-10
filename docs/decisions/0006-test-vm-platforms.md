@@ -46,3 +46,13 @@ Windows Update.
 ## Alternatives considered
 
 - VirtualBox: weaker TPM and Secure Boot support for Windows 11, so it is not included.
+
+## Amendment (2026-12-10): VMware Workstation Pro, manual only
+
+The owner asked for a VMware guide. VMware Workstation Pro (free since Broadcom's licence change) is
+documented as a **manual, guide-only** option ([ES](../user/es/vm-vmware.md), [EN](../user/en/vmware-vm.md)):
+no scripts, no tests, and Hyper-V/QEMU remain the reference VMs. Its vTPM needs at least TPM-only
+encryption of the VM, and with Hyper-V/VBS on the host it has no nested virtualization, so the full
+profile's Hyper-V and WSL2 are tested on the Hyper-V VM. Whether its firmware trusts the 2023 CA is
+unverified ([log](../verification/2026-12-vmware.md)); the guide's fallback never disables Secure Boot.
+Workstation Player is excluded (no vTPM). VirtualBox stays excluded.

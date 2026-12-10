@@ -138,6 +138,8 @@ La VM necesita red: el perfil instala software con winget.
 
 Haz una instantánea antes de cada prueba (`Save-GuildaVMBaseline`).
 
+¿Prefieres VMware Workstation Pro? Sigue [Probar la ISO en VMware](vm-vmware.md) en lugar de los comandos de Hyper-V.
+
 ## 6. ISO para el PC físico
 
 Solo cuando la VM haya pasado todo. Para un PC, **no** uses `WipeDisk0`: con `Interactive`, Setup te deja
