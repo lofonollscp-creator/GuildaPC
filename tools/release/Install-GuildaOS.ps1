@@ -41,6 +41,8 @@ param(
     [Parameter(ParameterSetName = 'Install')][string]$PythonPath,
     # Install the needed Python for all users with winget when it is missing.
     [Parameter(ParameterSetName = 'Install')][switch]$InstallPython,
+    # Install an older version over a newer one (the default refuses).
+    [Parameter(ParameterSetName = 'Install')][switch]$AllowDowngrade,
     [Parameter(Mandatory, ParameterSetName = 'Uninstall')][switch]$Uninstall
 )
 
@@ -130,7 +132,7 @@ if ($Uninstall) {
         $module = Join-Path $env:ProgramFiles 'PowerShell\Modules\GuildaAI'
         if ('Terminal' -in $installed -and (Test-Path -LiteralPath $module)) { Remove-Item -LiteralPath $module -Recurse -Force }
         if (Test-Path -LiteralPath $programs) { Remove-Item -LiteralPath $programs -Recurse -Force }
-        foreach ($d in 'bin', 'runtime', 'shell', 'chat', 'provisioning', 'builder', 'tools', 'PSScriptAnalyzerSettings.psd1', 'Update-GuildaOS.ps1', 'install.json') {
+        foreach ($d in 'bin', 'runtime', 'runtime.old', 'shell', 'chat', 'provisioning', 'builder', 'tools', 'PSScriptAnalyzerSettings.psd1', 'Update-GuildaOS.ps1', 'install.json') {
             $p = Join-Path $root $d
             if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
         }
@@ -154,6 +156,10 @@ if ($manifest.signed) {
     Write-Warning ('This release is not code-signed (ADR-0019). Check the SHA-256 of the zip against SHA256SUMS and, with the ' +
         'GitHub CLI, its build attestation: gh attestation verify <zip> --repo <owner>/<repo>')
 }
+$current = if (Test-Path -LiteralPath $stateFile) { Get-Content -Raw -LiteralPath $stateFile | ConvertFrom-Json } else { $null }
+$subject = if ($manifest.signed) { $sig.Subject } else { $null }
+$path = Test-GuildaUpgradePath -Installed $current -Version $version -Subject $subject -AllowDowngrade:$AllowDowngrade
+if (-not $path.Ok) { throw "Not installing GuildaOS $($version):`n - $($path.Problems -join "`n - ")" }
 
 $chosen = Resolve-GuildaInstallComponent -Requested $Component
 foreach ($c in $chosen) {
@@ -266,7 +272,7 @@ if ('ClaudeCode' -in $chosen) {
 if ($PSCmdlet.ShouldProcess($stateFile, "Record GuildaOS $version")) {
     $previous = if (Test-Path -LiteralPath $stateFile) { @((Get-Content -Raw -LiteralPath $stateFile | ConvertFrom-Json).components) } else { @() }
     [ordered]@{
-        schemaVersion = 1; version = $version; gitCommit = $manifest.gitCommit; signed = [bool]$manifest.signed
+        schemaVersion = 1; version = $version; gitCommit = $manifest.gitCommit; signed = [bool]$manifest.signed; publisher = $subject
         components = @(@($previous) + @($chosen) | Sort-Object -Unique); installedUtc = (Get-Date).ToUniversalTime().ToString('o')
     } | ConvertTo-Json | Set-Content -LiteralPath $stateFile -Encoding utf8NoBOM
     Write-GuildaLog -Component install -Message "GuildaOS $version installed" -Data @{ components = $chosen; signed = [bool]$manifest.signed }

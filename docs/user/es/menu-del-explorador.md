@@ -8,7 +8,7 @@ No se envía nada hasta que pulsas **Send**.
 
 ## Estado: solo en la VM de pruebas
 
-Windows solo muestra menús como este si vienen de un **paquete firmado**. GuildaOS se firmará de verdad en W10. Hasta entonces el menú se puede instalar **solo en una VM de pruebas**, con un certificado de prueba que el script crea en esa VM. El script se niega a ejecutarse en un PC físico.
+Windows solo muestra menús como este si vienen de un **paquete firmado**. Las versiones de GuildaOS se firmarán cuando la cuenta de Azure Artifact Signing del proyecto esté lista ([ADR-0019](../../decisions/0019-release.md)). Hasta entonces el menú se puede instalar **solo en una VM de pruebas**, con un certificado de prueba que el script crea en esa VM. El script se niega a ejecutarse en un PC físico.
 
 ### Instalar en la VM
 

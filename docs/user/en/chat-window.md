@@ -70,9 +70,11 @@ The shortcut must include Ctrl or Alt. The Windows key and F12 cannot be used, b
 
 The window starts with Windows: an entry in your own user's Run key, which needs no administrator rights. To stop that, untick **Start at sign-in** in the tray menu; GuildaOS remembers the choice.
 
-## Install (for now, from the repository)
+## Install
 
-The installer comes in W10. Until then:
+The release bundle installs the window (`Shell` component) with a Start menu shortcut, and the window finds the bundled assistant by itself ([guide](install-and-update.md)).
+
+### From the repository (developers)
 
 1. Install the assistant into a Python environment, as in [the assistant guide](assistant.md).
 2. Tell the window which Python to use. Point it at the `pythonw.exe` of that environment:

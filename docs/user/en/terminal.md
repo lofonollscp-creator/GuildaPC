@@ -7,7 +7,11 @@ The **GuildaAI** PowerShell module adds the assistant to the command line:
 
 If there is no safe command for the request, the answer is a line that starts with `#`, explaining why. Your line is left as it was.
 
-## Install (for now, from the repository)
+## Install
+
+The release bundle installs the module for all users (`Terminal` component, [guide](install-and-update.md)); then add `Enable-GuildaKeyHandler` to your `$PROFILE`.
+
+### From the repository (developers)
 
 You need PowerShell 7.4 or later and the `guilda` command (see [the assistant guide](assistant.md)).
 

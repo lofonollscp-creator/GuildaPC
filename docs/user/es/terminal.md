@@ -7,7 +7,11 @@ El módulo de PowerShell **GuildaAI** lleva el asistente a la línea de comandos
 
 Si no hay un comando seguro para lo que pides, la respuesta es una línea que empieza por `#` y explica por qué. Tu línea se queda como estaba.
 
-## Instalación (de momento, desde el repositorio)
+## Instalación
+
+El paquete de versión instala el módulo para todos los usuarios (componente `Terminal`, [guía](instalar-y-actualizar.md)); después añade `Enable-GuildaKeyHandler` a tu `$PROFILE`.
+
+### Desde el repositorio (desarrollo)
 
 Necesitas PowerShell 7.4 o posterior y el comando `guilda` (consulta [la guía del asistente](asistente.md)).
 

@@ -19,7 +19,11 @@ Describe 'GuildaAI module' {
 
     It 'has a valid manifest' {
         $manifest = Test-ModuleManifest (Join-Path $RepoRoot 'src/guilda-pwsh/GuildaAI/GuildaAI.psd1')
-        $manifest.Version.ToString() | Should -Be (Get-Content -Raw (Join-Path $PSScriptRoot '../../../VERSION')).Trim().Split('-')[0]
+        $version = (Get-Content -Raw (Join-Path $PSScriptRoot '../../../VERSION')).Trim()
+        $manifest.Version.ToString() | Should -Be $version.Split('-')[0]
+        # A pre-release label goes in PSData.Prerelease, without its dot (rc.1 -> rc1).
+        $label = if ($version.Contains('-')) { $version.Split('-')[1].Replace('.', '') } else { $null }
+        $manifest.PrivateData.PSData['Prerelease'] | Should -Be $label
     }
 }
 

@@ -8,7 +8,7 @@ Nothing is sent until you press **Send**.
 
 ## Status: test VM only
 
-Windows only shows menus like this one from a **signed package**. GuildaOS will be signed properly in W10. Until then the menu can be installed **only in a test VM**, with a test certificate that the script creates on that VM. The script refuses to run on a physical PC.
+Windows only shows menus like this one from a **signed package**. GuildaOS releases will be signed once the project's Azure Artifact Signing account is ready ([ADR-0019](../../decisions/0019-release.md)). Until then the menu can be installed **only in a test VM**, with a test certificate that the script creates on that VM. The script refuses to run on a physical PC.
 
 ### Install in the VM
 

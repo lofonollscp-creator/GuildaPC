@@ -195,6 +195,55 @@ function Test-GuildaWheelhousePython {
     $have -eq $wanted
 }
 
+function ConvertTo-GuildaVersionKey {
+    <#
+    .SYNOPSIS
+        A sortable key for a GuildaOS version (MAJOR.MINOR.PATCH[-alpha|beta|rc.N]); a release sorts after
+        its pre-releases.
+    #>
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Version)
+    $m = [regex]::Match($Version, '^(\d{1,4})\.(\d{1,4})\.(\d{1,5})(?:-(alpha|beta|rc)\.([1-9]\d{0,2}))?$')
+    if (-not $m.Success) { throw "Not a GuildaOS version: '$Version'." }
+    $stage = if ($m.Groups[4].Success) { @{ alpha = 1; beta = 2; rc = 3 }[$m.Groups[4].Value] } else { 9 }
+    $n = if ($m.Groups[5].Success) { [int]$m.Groups[5].Value } else { 0 }
+    '{0:D4}.{1:D4}.{2:D5}.{3}.{4:D3}' -f [int]$m.Groups[1].Value, [int]$m.Groups[2].Value, [int]$m.Groups[3].Value, $stage, $n
+}
+
+function Test-GuildaUpgradePath {
+    <#
+    .SYNOPSIS
+        May this bundle replace what is installed? Refuses a downgrade (unless allowed), an unsigned
+        release over a signed one, and a release signed by a different publisher.
+    .PARAMETER Installed
+        install.json of the current installation, or $null for a first install.
+    .PARAMETER Subject
+        The signer of the new bundle (Test-GuildaBundleSignature), or $null when it is unsigned.
+    #>
+    [OutputType([pscustomobject])]
+    param(
+        [AllowNull()][object]$Installed,
+        [Parameter(Mandatory)][string]$Version,
+        [AllowNull()][AllowEmptyString()][string]$Subject,
+        [switch]$AllowDowngrade
+    )
+    $problems = [Collections.Generic.List[string]]::new()
+    if ($null -ne $Installed) {
+        $old = "$($Installed.version)"
+        if (-not $AllowDowngrade -and (ConvertTo-GuildaVersionKey $Version) -lt (ConvertTo-GuildaVersionKey $old)) {
+            $problems.Add("GuildaOS $old is installed; $Version is older (use -AllowDowngrade if you mean it).")
+        }
+        $wasSigned = $Installed.PSObject.Properties['signed'] -and [bool]$Installed.signed
+        $oldSubject = if ($Installed.PSObject.Properties['publisher']) { "$($Installed.publisher)" } else { '' }
+        if ($wasSigned -and -not $Subject) {
+            $problems.Add('The installed release is code-signed and this one is not: refusing to replace it.')
+        } elseif ($oldSubject -and $Subject -and $Subject -cne $oldSubject) {
+            $problems.Add("The installed release was signed by '$oldSubject', this one by '$Subject'.")
+        }
+    }
+    [pscustomobject]@{ Ok = ($problems.Count -eq 0); Problems = @($problems) }
+}
+
 function Get-GuildaWheelhousePython {
     <# .SYNOPSIS The MAJOR.MINOR of Python the wheelhouse was built for. #>
     [OutputType([string])]
@@ -203,4 +252,5 @@ function Get-GuildaWheelhousePython {
 }
 
 Export-ModuleMember -Function Get-GuildaBundleFileHash, Test-GuildaBundle, Get-GuildaSignableFile, Test-GuildaBundleSignature,
-    Get-GuildaInstallComponent, Resolve-GuildaInstallComponent, Get-GuildaPathValue, Test-GuildaWheelhousePython, Get-GuildaWheelhousePython
+    Get-GuildaInstallComponent, Resolve-GuildaInstallComponent, Get-GuildaPathValue, Test-GuildaWheelhousePython, Get-GuildaWheelhousePython,
+    ConvertTo-GuildaVersionKey, Test-GuildaUpgradePath

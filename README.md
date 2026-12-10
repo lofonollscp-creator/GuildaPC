@@ -24,7 +24,7 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 | **W7** | `guilda-mcp`: the GuildaOS tools for Claude Code and other MCP clients over stdio, under the same policy; system `CLAUDE.md` and five skills in Claude Code's managed folder; setup script ([Claude Code guide](docs/user/en/claude-code.md), [ADR-0016](docs/decisions/0016-mcp-and-claude-code.md)) | ✅ code done · ⏳ VM check |
 | **W8** | Pentest: `pentest` profile (WSL Kali + Windows GUI tools) with a legal notice; `tools.toml` installer (Kali apt, hash-pinned downloads); isolated Hyper-V lab (Kali + DVWA/Juice Shop on a Private switch); `guilda scope` ([pentest guide](docs/user/en/pentest.md), [ADR-0017](docs/decisions/0017-pentest.md)) | ✅ code done · ⏳ VM check |
 | **W9** | Self-modification: local packages (`Guilda.Local.*`: a profile plus an optional PowerShell module) in a git repository the assistant edits with typed tools (module edits always ask); checker with an AST scan; GuildaPrivSvc `overlay.apply` and `iso.rebuild` (official ISO only, no unattend); overrides by `Id`, shown as a diff, never merged ([guide](docs/user/en/local-packages.md), [ADR-0018](docs/decisions/0018-self-modification.md)) | ✅ code done · ⏳ VM check |
-| W10 | Release | — |
+| **W10** | Release: one `VERSION` for every component; a release bundle (manifest with SHA-256 of every file, `SHA256SUMS`, CycloneDX SBOM, GitHub build attestations); `Install-GuildaOS.ps1` (checks, components, no downgrade, publisher pinning); `guilda update` from GitHub Releases through an admin-only copy; release workflow with Azure Artifact Signing ready behind a switch and **draft-only** releases; developer guides and [ROADMAP](ROADMAP.md) ([install guide](docs/user/en/install-and-update.md), [release guide](docs/user/en/release.md), [ADR-0019](docs/decisions/0019-release.md)) | ✅ code done · ⏳ VM check · ⏳ signing account |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
 Operational summary for AI agents: [`CLAUDE.md`](CLAUDE.md).
@@ -37,6 +37,7 @@ learning/        measurable experiments (metrics scripts and results)
 tools/vm/        reproducible test VMs: hyperv/ (PowerShell module) and qemu/ (bash)
 tools/common/    shared PowerShell helpers (logging, hash verification)
 tools/software/  winget id checker and DSC v3 exporter for the software profiles
+tools/release/   (W10) version tool, release bundle builder, installer and updater
 builder/         (W3) local ISO builder: New-GuildaIso.ps1, stages/01..10, manifests/ (ISO hashes, updates)
 provisioning/    (W1) post-install layer applied to official Windows 11
 src/             (W4+) guilda-core, guilda-privsvc, guilda-ui, guilda-cli, guilda-mcp
@@ -171,7 +172,26 @@ guilda local build Guilda.Local.MyTools --iso D:\iso\Win11.iso --edition "Window
 
 Guides: [es](docs/user/es/paquetes-locales.md) · [en](docs/user/en/local-packages.md).
 
+## Installing a release (W10)
+
+Download `GuildaOS-<version>-win-x64.zip` and `SHA256SUMS` from the Releases page, check the hash, unpack,
+then in an elevated PowerShell 7:
+
+```powershell
+.\Install-GuildaOS.ps1 -WhatIf
+.\Install-GuildaOS.ps1
+guilda update --check
+```
+
+Guides: [es](docs/user/es/instalar-y-actualizar.md) · [en](docs/user/en/install-and-update.md). Publishing:
+[es](docs/user/es/publicar-una-version.md) · [en](docs/user/en/release.md). What comes next:
+[ROADMAP.md](ROADMAP.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+
 ## Development
+
+Contributor guide: [`docs/dev/development.md`](docs/dev/development.md), with how to
+[add a provider](docs/dev/add-a-provider.md), [a tool](docs/dev/add-a-tool.md) and
+[a profile](docs/dev/add-a-profile.md).
 
 ```bash
 pwsh ./build.ps1            # lint + tests (PSScriptAnalyzer, Pester, ruff, mypy, pytest, dotnet, shellcheck)

@@ -244,3 +244,32 @@ Describe 'Installer decisions' {
         $text | Should -Match "'--no-index'"
     }
 }
+
+Describe 'Upgrade path (downgrade and publisher pinning)' {
+    It 'orders pre-releases before their release' {
+        $keys = '1.0.0', '1.0.0-rc.2', '0.9.10', '1.0.0-alpha.1', '1.0.0-rc.10', '1.0.1-beta.1' | ForEach-Object { [pscustomobject]@{ V = $_; K = ConvertTo-GuildaVersionKey $_ } }
+        ($keys | Sort-Object K).V | Should -Be @('0.9.10', '1.0.0-alpha.1', '1.0.0-rc.2', '1.0.0-rc.10', '1.0.0', '1.0.1-beta.1')
+        { ConvertTo-GuildaVersionKey '1.0' } | Should -Throw '*Not a GuildaOS version*'
+    }
+    It 'allows a first install, an upgrade and a repair' {
+        (Test-GuildaUpgradePath -Installed $null -Version '1.0.0-rc.1' -Subject $null).Ok | Should -BeTrue
+        $old = [pscustomobject]@{ version = '1.0.0-rc.1'; signed = $false }
+        (Test-GuildaUpgradePath -Installed $old -Version '1.0.0' -Subject $null).Ok | Should -BeTrue
+        (Test-GuildaUpgradePath -Installed $old -Version '1.0.0-rc.1' -Subject $null).Ok | Should -BeTrue
+    }
+    It 'refuses a downgrade unless asked' {
+        $old = [pscustomobject]@{ version = '1.0.0'; signed = $false }
+        $r = Test-GuildaUpgradePath -Installed $old -Version '1.0.0-rc.2' -Subject $null
+        $r.Ok | Should -BeFalse
+        $r.Problems[0] | Should -BeLike '*older*-AllowDowngrade*'
+        (Test-GuildaUpgradePath -Installed $old -Version '1.0.0-rc.2' -Subject $null -AllowDowngrade).Ok | Should -BeTrue
+    }
+    It 'refuses an unsigned release over a signed one, and a different publisher' {
+        $old = [pscustomobject]@{ version = '1.0.0'; signed = $true; publisher = 'CN=GuildaOS' }
+        (Test-GuildaUpgradePath -Installed $old -Version '1.0.1' -Subject $null).Problems | Should -BeLike '*not:*refusing*'
+        (Test-GuildaUpgradePath -Installed $old -Version '1.0.1' -Subject 'CN=Someone Else').Problems | Should -BeLike "*signed by 'CN=GuildaOS'*"
+        (Test-GuildaUpgradePath -Installed $old -Version '1.0.1' -Subject 'CN=GuildaOS').Ok | Should -BeTrue
+        # An unsigned install (the RC) may move to the first signed release.
+        (Test-GuildaUpgradePath -Installed ([pscustomobject]@{ version = '1.0.0-rc.1'; signed = $false; publisher = $null }) -Version '1.0.0' -Subject 'CN=GuildaOS').Ok | Should -BeTrue
+    }
+}

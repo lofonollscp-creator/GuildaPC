@@ -13,7 +13,7 @@ GuildaOS deja un pequeño icono en el área de notificación (la bandeja). Pulsa
   - Los cambios de sistema (servicios, directivas, programas) muestran además **un segundo diálogo de Windows** de GuildaPrivSvc. Revísalo también: es el que cuenta.
   - Si la ventana está oculta, una **notificación** te avisa de que hay una aprobación pendiente. Haz clic en ella para abrir la ventana.
 
-El menú del icono tiene: abrir el chat, chat nuevo, deshacer el último cambio de archivos, deshacer el último cambio de sistema, iniciar con la sesión, y salir de GuildaOS. Los textos de la interfaz están en inglés por ahora; se traducirán con el instalador (W10).
+El menú del icono tiene: abrir el chat, chat nuevo, deshacer el último cambio de archivos, deshacer el último cambio de sistema, iniciar con la sesión, y salir de GuildaOS. Los textos de la interfaz están en inglés por ahora; su traducción está en el [ROADMAP](../../../ROADMAP.md).
 
 ## Adjuntar archivos
 
@@ -70,9 +70,11 @@ El atajo debe llevar Ctrl o Alt. No se puede usar la tecla Windows ni F12, porqu
 
 La ventana arranca con Windows, mediante una entrada en la clave Run de tu propio usuario, que no necesita permisos de administrador. Para evitarlo, desmarca **Start at sign-in** en el menú del icono; GuildaOS recuerda la elección.
 
-## Instalación (de momento, desde el repositorio)
+## Instalación
 
-El instalador llega en W10. Hasta entonces:
+El paquete de versión instala la ventana (componente `Shell`) con un acceso directo en el menú Inicio, y la ventana encuentra sola el asistente incluido ([guía](instalar-y-actualizar.md)).
+
+### Desde el repositorio (desarrollo)
 
 1. Instala el asistente en un entorno de Python, como en [la guía del asistente](asistente.md).
 2. Indica a la ventana qué Python usar. Apúntala al `pythonw.exe` de ese entorno:

@@ -9,7 +9,11 @@
 
 It can look at your system and write files in your profile folder, and every write can be undone.
 
-## Install (from the repository for now)
+## Install
+
+Install GuildaOS from a release bundle ([guide](install-and-update.md)): the `Runtime` component puts `guilda` on the PATH.
+
+### From the repository (developers)
 
 You need Python 3.12 or later. The `dev` profile installs Python 3.14 and `uv`.
 

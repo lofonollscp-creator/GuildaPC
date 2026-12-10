@@ -186,9 +186,37 @@ New assets: the package repository (`%USERPROFILE%\guildaos-local`), the machine
 - Modules load from the user's repository before anything is applied system-wide (#54, owner's choice).
 - Override conflicts are shown, not resolved (#60).
 
+## W10: release, installer and updates
+
+Decisions are in [ADR-0019](../decisions/0019-release.md).
+
+New assets: the release bundle and its `SHA256SUMS`, the release workflow (it holds `contents: write`, an
+OIDC token and, once configured, access to the signing account), `%ProgramFiles%\GuildaOS` with its
+runtime and `install.json`, and `%ProgramData%\GuildaOS\updates`.
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 62 | **A tampered bundle** (download, mirror, disk) | `manifest.json` lists the SHA-256 of every file; the installer refuses missing, changed or extra files, links and paths that leave the bundle. The zip is in `SHA256SUMS` and has a build provenance attestation. | Pester (tampering, extra file, bad path) |
+| 63 | **Swapping the zip between `guilda update`'s check and the elevated install** (TOCTOU in the user's folder) | The elevated `Update-GuildaOS.ps1` copies the zip into an admin-only folder, hashes the copy against the SHA-256 it was given, and installs only from there. | Pester (parse, SDDL), ⏳ VM |
+| 64 | **A malicious release server or redirect** | `guilda update` talks only `https` to the GitHub hosts on an allow-list, checked on every redirect, with a 1 GiB cap. `SHA256SUMS` and (with `gh`) the attestation are checked; `update.require_attestation` makes the attestation mandatory. | pytest |
+| 65 | **Downgrade to an older release with a known flaw**, or **a release from another publisher** | `Test-GuildaUpgradePath`: no downgrade without `-AllowDowngrade`; once a signed release is installed, unsigned releases and other publishers are refused. | Pester |
+| 66 | **A compromised build** (dependency, action, runner) | Tests run before the build; the tag must match `VERSION`; the job runs in the `release` environment (required reviewers possible); output is a **draft** the owner publishes; SBOM and provenance record what went in. | ✅ workflow review · accepted risks 2–3 below |
+| 67 | **Stolen signing credentials** | No secret is stored: Azure is reached with OIDC from this repository's `release` environment only; Artifact Signing certificates live 3 days and every signature is timestamped. | ⏳ once the account exists |
+| 68 | **A per-user Python hijacked by the user's session runs as the service or for other users** | The runtime is a venv in `%ProgramFiles%` built from a machine-wide Python; a Python under `%LOCALAPPDATA%` is refused. pip installs only from the bundle's wheelhouse (`--no-index`). | Pester (installer decisions) |
+| 69 | **The updater updates a developer checkout or something it did not install** | Without `install.json` from the installer, `guilda update` only reports the new version. | pytest |
+| 70 | **Uninstall or update loses user data** | The installer never touches settings, history, the journal and audit log, the overlay or the local package repository. | ⏳ VM |
+
+### Accepted risks (W10)
+
+- The release candidate is not code-signed (owner's account pending). SmartScreen warns; checksums and
+  attestations are the integrity check.
+- The wheelhouse is built from PyPI without a hash lock (#66); the SBOM records it. ROADMAP.
+- Actions are pinned by major tag, not commit SHA (#66). ROADMAP.
+
 See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md),
 [`docs/verification/2026-12-w6.md`](../verification/2026-12-w6.md),
 [`docs/verification/2026-12-w6b.md`](../verification/2026-12-w6b.md),
 [`docs/verification/2026-12-w7.md`](../verification/2026-12-w7.md),
-[`docs/verification/2026-12-w8.md`](../verification/2026-12-w8.md) and
-[`docs/verification/2026-12-w9.md`](../verification/2026-12-w9.md).
+[`docs/verification/2026-12-w8.md`](../verification/2026-12-w8.md),
+[`docs/verification/2026-12-w9.md`](../verification/2026-12-w9.md) and
+[`docs/verification/2026-12-w10.md`](../verification/2026-12-w10.md).

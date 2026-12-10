@@ -36,11 +36,16 @@ image or binary. Test it in a VM first.
   - A release bundle with `manifest.json`, SHA-256 checksums, an SBOM and GitHub build attestations.
   - The `Install-GuildaOS.ps1` installer.
   - `guilda update`, which uses GitHub Releases as its feed.
+  - Install and release guides (es/en), a developer guide with "add a provider / a tool / a profile",
+    a test report and `ROADMAP.md`.
 
 ### Security
 
 - Defender, the firewall, UAC, SmartScreen, BitLocker, Secure Boot, VBS/HVCI, boot, SAM/LSA, disks and
   credentials are never changed by automation.
+- Updates are verified twice: by `guilda update` (https to GitHub hosts only, `SHA256SUMS`, optional
+  attestation), then by the elevated updater on its own admin-only copy. The installer refuses
+  downgrades, and once a signed release is installed, unsigned releases or another publisher.
 - See [`docs/security/threat-model.md`](docs/security/threat-model.md).
 
 ### Known limitations

@@ -31,6 +31,7 @@ jobs:
       contents: write        # the draft release
       id-token: write        # OIDC for Azure and for the attestations
       attestations: write
+      artifact-metadata: write   # actions/attest v4 records the attestation as artifact metadata
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,7 +74,7 @@ jobs:
 
       - name: Sign in to Azure (signing only)
         if: vars.GUILDA_SIGNING == 'true'
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -81,7 +82,7 @@ jobs:
 
       - name: Sign GuildaOS binaries and scripts (Artifact Signing)
         if: vars.GUILDA_SIGNING == 'true'
-        uses: azure/artifact-signing-action@v1
+        uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
@@ -129,12 +130,12 @@ jobs:
           upload-release-assets: false
 
       - name: Build provenance attestation
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: ${{ steps.bundle.outputs.zip }}
 
       - name: SBOM attestation
-        uses: actions/attest-sbom@v2
+        uses: actions/attest-sbom@v4
         with:
           subject-path: ${{ steps.bundle.outputs.zip }}
           sbom-path: out/release/GuildaOS-${{ steps.bundle.outputs.version }}-sbom.cdx.json

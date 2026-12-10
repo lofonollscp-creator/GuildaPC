@@ -5,15 +5,17 @@ Claude Sonnet 5.5), OpenAI, Mistral, OpenRouter, **Ollama** (modelos locales) o 
 compatible con OpenAI (LM Studio, llama.cpp). Puede mirar tu sistema y escribir archivos de tu
 carpeta de usuario, siempre con la posibilidad de deshacer.
 
-## Instalación (por ahora, desde el repositorio)
+## Instalación
+
+Instala GuildaOS desde un paquete de versión ([guía](instalar-y-actualizar.md)): el componente `Runtime` deja `guilda` en el PATH.
+
+### Desde el repositorio (desarrollo)
 
 Python 3.12 o posterior (el perfil `dev` instala Python 3.14 y `uv`):
 
 ```powershell
 python -m pip install -e src/guilda-core -e src/guilda-cli
 ```
-
-El empaquetado como parte del sistema (`C:\Program Files\GuildaOS\runtime`) llegará más adelante.
 
 ## Primeros pasos
 
