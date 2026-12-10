@@ -1,0 +1,202 @@
+{
+ "$comment": "SPDX-License-Identifier: Apache-2.0",
+ "name": "04-approval-rejected",
+ "description": "A rejected change never runs; the model is told and goes on.",
+ "script": [
+  {
+   "blocks": [
+    {
+     "tool_use": {
+      "id": "c1",
+      "name": "demo_change",
+      "input": {
+       "value": "y"
+      }
+     }
+    }
+   ],
+   "stop": "tool_use"
+  },
+  {
+   "blocks": [
+    {
+     "text": "Understood."
+    }
+   ],
+   "stop": "end_turn"
+  }
+ ],
+ "steps": [
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+     "protocol": 1,
+     "client": {
+      "name": "conformance",
+      "version": "1"
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "protocol": 1,
+     "core_version": "$any",
+     "history": {
+      "enabled": true,
+      "encrypted": false
+     },
+     "privileged": false,
+     "providers": "$any",
+     "ui": {
+      "frontend": "winui",
+      "hotkey": "Ctrl+Alt+Space"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "session.open",
+    "params": {
+     "save": false
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+     "session_id": "$save:session",
+     "conversation_id": null,
+     "provider": "scripted",
+     "model": "scripted-1",
+     "saved": false,
+     "notices": [],
+     "messages": []
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session}",
+     "text": "Change y"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "result": {
+     "turn_id": "$save:turn"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "approval.requested",
+    "params": {
+     "approval_id": "$save:approval",
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "tool": "demo_change",
+     "tier": "T1",
+     "input": {
+      "value": "y"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "approval.respond",
+    "params": {
+     "approval_id": "${approval}",
+     "approved": false
+    }
+   }
+  },
+  {
+   "server_unordered": [
+    {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {}
+    },
+    {
+     "jsonrpc": "2.0",
+     "method": "approval.closed",
+     "params": {
+      "approval_id": "${approval}",
+      "outcome": "rejected"
+     }
+    }
+   ]
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.tool_started",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "call_id": "c1",
+     "name": "demo_change",
+     "decision": "denied"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.tool_finished",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "call_id": "c1",
+     "is_error": true,
+     "content": "$any"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.text",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "text": "Understood."
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.completed",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "stop_reason": "end_turn"
+    }
+   }
+  }
+ ]
+}

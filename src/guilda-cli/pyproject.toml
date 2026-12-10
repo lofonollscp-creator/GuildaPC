@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "guilda-cli"
-version = "0.6.0"
+version = "0.7.0"
 description = "GuildaOS command line (guilda chat, providers, models, key, undo)"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.12"

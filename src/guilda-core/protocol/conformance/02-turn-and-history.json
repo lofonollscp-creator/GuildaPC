@@ -1,0 +1,254 @@
+{
+ "$comment": "SPDX-License-Identifier: Apache-2.0",
+ "name": "02-turn-and-history",
+ "description": "A streamed turn, saved, listed, resumed and deleted.",
+ "script": [
+  {
+   "blocks": [
+    {
+     "text": "Hi "
+    },
+    {
+     "text": "there"
+    }
+   ],
+   "stop": "end_turn"
+  }
+ ],
+ "steps": [
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+     "protocol": 1,
+     "client": {
+      "name": "conformance",
+      "version": "1"
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "protocol": 1,
+     "core_version": "$any",
+     "history": {
+      "enabled": true,
+      "encrypted": false
+     },
+     "privileged": false,
+     "providers": "$any",
+     "ui": {
+      "frontend": "winui",
+      "hotkey": "Ctrl+Alt+Space"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "session.open",
+    "params": {}
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+     "session_id": "$save:session",
+     "conversation_id": null,
+     "provider": "scripted",
+     "model": "scripted-1",
+     "saved": true,
+     "notices": [],
+     "messages": []
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session}",
+     "text": "Hello"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "result": {
+     "turn_id": "$save:turn"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.text",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "text": "Hi "
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.text",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "text": "there"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.completed",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "stop_reason": "end_turn",
+     "detail": "",
+     "provider": "scripted",
+     "model": "scripted-1",
+     "usage": {
+      "input": 10,
+      "output": 5,
+      "cache_read": 2,
+      "cache_write": 0
+     },
+     "cost": "$any",
+     "conversation_id": "$save:conversation"
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "history.list",
+    "params": {}
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {
+     "conversations": [
+      {
+       "id": "${conversation}",
+       "title": "Hello",
+       "updated": "$any",
+       "provider": "scripted",
+       "model": "scripted-1",
+       "messages": 2,
+       "readable": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "method": "session.close",
+    "params": {
+     "session_id": "${session}"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "result": {}
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "method": "session.open",
+    "params": {
+     "conversation_id": "${conversation}"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "result": {
+     "session_id": "$save:session",
+     "conversation_id": "${conversation}",
+     "saved": true,
+     "messages": [
+      {
+       "role": "user",
+       "text": "Hello",
+       "tools": []
+      },
+      {
+       "role": "assistant",
+       "text": "Hi there",
+       "tools": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "method": "history.delete",
+    "params": {
+     "conversation_id": "${conversation}"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "result": {
+     "deleted": 1
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 8,
+    "method": "history.list",
+    "params": {}
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 8,
+    "result": {
+     "conversations": []
+    }
+   }
+  }
+ ]
+}

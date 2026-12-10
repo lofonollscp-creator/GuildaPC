@@ -7,7 +7,7 @@ service is reachable, and T3 is never automated: those changes are for the user 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import Enum
 
@@ -26,8 +26,9 @@ class Verdict:
     reason: str
 
 
-# Asked when a decision is ASK; returns True to run the tool. Without one, ASK means no.
-Approver = Callable[[Tool, dict[str, object], str], bool]
+# Asked when a decision is ASK; returns (or resolves to) True to run the tool. Without one, ASK means no.
+# The CLI answers at once from the terminal; the daemon waits for the UI's approval.respond.
+Approver = Callable[[Tool, dict[str, object], str], bool | Awaitable[bool]]
 
 
 class Policy:

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "guilda-core"
-version = "0.6.0"
+version = "0.7.0"
 description = "GuildaOS AI core: providers, sessions, tools and policies"
 license = "Apache-2.0"
 requires-python = ">=3.12"
@@ -17,8 +17,11 @@ dependencies = [
     "keyring>=25.7,<26",
 ]
 
+[project.scripts]
+guilda-core = "guilda_core.server:main"
+
 [project.optional-dependencies]
-dev = ["pytest>=9.2", "mypy>=2.4", "ruff>=0.17"]
+dev = ["pytest>=9.2", "mypy>=2.4", "ruff>=0.17", "jsonschema>=4.23", "types-jsonschema"]
 
 # One line per provider: name = "module:factory". See docs/user/en/guilda-core.md.
 [project.entry-points."guilda_core.providers"]

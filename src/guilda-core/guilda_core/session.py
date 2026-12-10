@@ -3,13 +3,15 @@
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 
 from guilda_core.policy import Approver, Decision, Policy
 from guilda_core.pricing import Price, Spend
 from guilda_core.providers.base import Provider
-from guilda_core.tools.base import ToolError, ToolRegistry, validate_input
+from guilda_core.tools.base import Tool, ToolError, ToolRegistry, validate_input
 from guilda_core.types import (
     ChatRequest,
     Completed,
@@ -82,6 +84,17 @@ class Session:
         self.notices: list[str] = []
 
     async def send(self, text: str) -> AsyncIterator[Event]:
+        """One user turn. If it fails or is cancelled, the history goes back to where it was, so the next
+        turn never starts from a half-finished exchange (a tool call without its result)."""
+        start = len(self.history)
+        try:
+            async for event in self._send(text):
+                yield event
+        except BaseException:
+            del self.history[start:]
+            raise
+
+    async def _send(self, text: str) -> AsyncIterator[Event]:
         self.history.append(Message("user", [Text(text)]))
         self._use(0)  # every new message tries the preferred provider first
         for _ in range(self.max_tool_rounds + 1):
@@ -102,7 +115,7 @@ class Session:
                 return
             results: list[ToolResult] = []
             for call in calls:
-                started, result = self._run(call)
+                started, result = await self._run(call)
                 yield started
                 yield ToolFinished(call, result)
                 results.append(result)
@@ -142,7 +155,15 @@ class Session:
                 self._use(index)
                 yield ProviderSwitched(route.name, self.routes[index].name, self.routes[index].model, str(exc))
 
-    def _run(self, call: ToolUse) -> tuple[ToolStarted, ToolResult]:
+    async def _approve(self, tool: Tool, call: ToolUse, reason: str) -> bool:
+        if self.approver is None:
+            return False
+        answer = self.approver(tool, call.input, reason)
+        if inspect.isawaitable(answer):
+            answer = await answer
+        return answer is True
+
+    async def _run(self, call: ToolUse) -> tuple[ToolStarted, ToolResult]:
         tool = self.tools.get(call.name)
         if tool is None:
             return ToolStarted(call, "unknown"), ToolResult(call.id, f"unknown tool '{call.name}'", is_error=True)
@@ -153,15 +174,16 @@ class Session:
         reason = verdict.reason
         if verdict.decision == Decision.ASK and tool.preview is not None and self.approver is not None:
             try:
-                reason = f"{reason}\n{tool.preview(call.input)}"
+                # Previews and handlers may block (a pipe, a disk): they run off the event loop.
+                reason = f"{reason}\n{await asyncio.to_thread(tool.preview, call.input)}"
             except ToolError as exc:
                 return ToolStarted(call, "refused"), ToolResult(call.id, str(exc), is_error=True)
         if verdict.decision == Decision.DENY or (
-            verdict.decision == Decision.ASK and not (self.approver and self.approver(tool, call.input, reason))
+            verdict.decision == Decision.ASK and not await self._approve(tool, call, reason)
         ):
             return ToolStarted(call, "denied"), ToolResult(call.id, f"not allowed: {verdict.reason}", is_error=True)
         try:
-            output = tool.handler(call.input)
+            output = await asyncio.to_thread(tool.handler, call.input)
         except ToolError as exc:
             return ToolStarted(call, "allowed"), ToolResult(call.id, str(exc), is_error=True)
         except OSError as exc:

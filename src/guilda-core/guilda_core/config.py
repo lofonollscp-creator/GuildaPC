@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tomllib
 from dataclasses import dataclass, field
@@ -30,6 +31,16 @@ DEFAULTS: dict[str, Any] = {
     # [pricing."<model id>"] input/output/cache_read/cache_write in USD per million tokens, for models the
     # built-in table (guilda_core/pricing.py) does not cover or to override it.
     "pricing": {},
+    "ui": {
+        # The chat window the tray opens (ADR-0003); "tauri" arrives with milestone W6b.
+        "frontend": "winui",
+        # Global shortcut that opens the chat; modifiers Ctrl, Alt, Shift, Win plus one key.
+        "hotkey": "Ctrl+Alt+Space",
+    },
+    "history": {
+        # Keep conversations (DPAPI-encrypted on Windows) so the app can show and resume them.
+        "enabled": True,
+    },
     "tools": {
         # T1 writes are confined to this folder; empty = the user's profile folder.
         "write_root": "",
@@ -47,6 +58,11 @@ DEFAULTS: dict[str, Any] = {
 }
 
 AUTONOMY_PROFILES = ("cautious", "balanced", "autonomous", "free-admin")
+UI_FRONTENDS = ("winui", "tauri")
+# One or more modifiers, then a letter, digit, F1-F24 or a named key. The UI checks it again when it
+# registers the shortcut, and refuses combinations Windows reserves.
+HOTKEY = re.compile(r"^((Ctrl|Alt|Shift|Win)\+){1,4}([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Enter|Tab|Insert|Home|End|"
+                    r"PageUp|PageDown)$")
 
 
 class ConfigError(ValueError):
@@ -103,6 +119,14 @@ class CoreConfig:
     def prices(self) -> dict[str, Price]:
         return {model: parse_price(model, raw) for model, raw in self.data["pricing"].items()}
 
+    @property
+    def ui(self) -> dict[str, str]:
+        return {"frontend": str(self.data["ui"]["frontend"]), "hotkey": str(self.data["ui"]["hotkey"])}
+
+    @property
+    def history_enabled(self) -> bool:
+        return bool(self.data["history"]["enabled"])
+
     def provider(self, name: str) -> ProviderConfig:
         raw = dict(self.data["providers"].get(name, {}))
         model = raw.pop("model", None)
@@ -149,6 +173,13 @@ def _validate(data: dict[str, Any]) -> None:
         raise ConfigError("cost.rate must be a number > 0 (units of cost.currency per US dollar)")
     if currency != "USD" and rate is None:
         raise ConfigError(f"cost.currency is {currency}: set cost.rate, the {currency} per US dollar you want to use")
+    ui = data["ui"]
+    if ui["frontend"] not in UI_FRONTENDS:
+        raise ConfigError(f"ui.frontend must be one of {', '.join(UI_FRONTENDS)}")
+    if not isinstance(ui["hotkey"], str) or not HOTKEY.match(ui["hotkey"]):
+        raise ConfigError("ui.hotkey must look like Ctrl+Alt+Space: modifiers (Ctrl, Alt, Shift, Win) and one key")
+    if not isinstance(data["history"]["enabled"], bool):
+        raise ConfigError("history.enabled must be true or false")
     if not isinstance(data["pricing"], dict):
         raise ConfigError("pricing must be a table of models")
     for model, raw in data["pricing"].items():
