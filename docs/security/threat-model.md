@@ -1,4 +1,4 @@
-# Threat model: GuildaPrivSvc (W5)
+# Threat model: GuildaPrivSvc (W5) and the UI boundary (W6)
 
 Scope: the boundary between the unprivileged assistant (`guilda-core`, running as the user) and
 `GuildaPrivSvc`, the only GuildaOS component with privileges. Decisions are in
@@ -52,6 +52,37 @@ Scope: the boundary between the unprivileged assistant (`guilda-core`, running a
   cover user data. The exact per-operation undo is the primary mechanism.
 - **Not code-signed yet** (W10).
 
+## W6: the daemon, the shell and the terminal
+
+Scope: the per-user pipe between the UI (the WinUI shell, later Tauri) and `guilda-core`, the saved
+history, notifications and the PowerShell module. Decisions are in
+[ADR-0014](../decisions/0014-ui-shell-and-protocol.md).
+
+New assets: the conversation history (personal data), the approval channel (an approval in the UI
+authorises a change), and the user's API keys (still in Credential Manager; the daemon reads them, the
+UI never does).
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 16 | **Another user or the network talks to the daemon** | The pipe DACL is `D:P(A;;GA;;;<user SID>)`, with no inherited entries. `PIPE_REJECT_REMOTE_CLIENTS` is set. | Windows CI: the pipe serves the user. ⚠️ VM: a second user is refused |
+| 17 | **Squatting `guilda-core-<SID>`**: a process creates the pipe first and plays the daemon to capture prompts and approvals | The daemon uses `FILE_FLAG_FIRST_PIPE_INSTANCE` and refuses to start if the name exists. The shell checks that the server's PID is the process it launched, and that the server's token belongs to the same user. | Windows CI: a second server is refused. ⚠️ VM: the shell refuses a fake server |
+| 18 | **Another process running as the user approves a change** through the pipe | Accepted for T1: such a process already has the user's rights over the same files. For T2, GuildaPrivSvc still shows its own dialog (#4). | — (accepted risk) |
+| 19 | **Model output that looks like UI** (fake buttons, "already approved") | Approvals are drawn from `approval.requested` fields, never from the chat text. Tool input is shown as plain text. | View-model tests |
+| 20 | **A forgotten approval is approved later by accident** | An unanswered approval expires after 300 s. A client that disconnects rejects everything it had pending. A cancelled turn closes its approvals. | Conformance vectors 03–05, server tests |
+| 21 | **History read by another user or from a disk copy** | One file per conversation, encrypted with DPAPI (user scope, fixed entropy), mode 0600 on other systems. Ids are validated (`^[0-9a-f]{32}$`), so a request cannot name a path. Private chats are never written. | History tests; Windows CI DPAPI round trip |
+| 22 | **Malformed or huge messages** crash the daemon or exhaust memory | NDJSON lines are limited to 1 MiB. Every parameter is type-checked, and errors use JSON-RPC codes without stack traces. | Server tests, conformance vector 01 |
+| 23 | **Hijacking the Python the shell starts** (a planted `guilda_core` or `python.exe`) | The shell runs `-P -m guilda_core.server` (no current folder on `sys.path`) from `%LOCALAPPDATA%\GuildaOS`, and only uses absolute PATH entries. ⚠️ With the venv setup (until W10) the code comes from wherever the venv points, which the user can write to. | `CoreProcess` tests. W10 moves the runtime under `%ProgramFiles%` |
+| 24 | **Ctrl+G runs something harmful** | `guilda suggest` has no tools. The suggestion replaces the line but is never run: the user must press Enter. An error being explained is wrapped as untrusted input. | CLI tests, Pester tests |
+| 25 | **Secrets leak to the provider** from the terminal | Only the typed request, the current folder and the error text are sent. The docs warn not to use it on lines with passwords. | — (documented) |
+| 26 | **Notifications leak content** on the lock screen | Toasts say only that an approval is waiting and name the tool, never the arguments. | ⚠️ VM |
+
+### Accepted risks (W6)
+
+- A process running as the user can use the daemon as the user does (#18). The second approval for
+  T2 is the boundary that matters.
+- Until W10 the daemon's Python code lives in a user-writable venv (#23).
+
 ## Open checks (VM)
 
-See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md).
+See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md) and
+[`docs/verification/2026-12-w6.md`](../verification/2026-12-w6.md).

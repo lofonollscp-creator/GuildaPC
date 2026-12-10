@@ -19,7 +19,8 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 | **W3** | Local ISO builder: verified official ISO → integrated updates, conservative debloat, GuildaOS layer, `autounattend.xml`, hybrid BIOS+UEFI ISO ([guide](docs/user/en/builder.md)) | ✅ code done · ⏳ VM acceptance |
 | **W4** | AI core (`guilda-core`) and `guilda` CLI: Claude (Sonnet 5.5 default), OpenAI, Mistral, Gemini, OpenRouter, Ollama, OpenAI-compatible; opt-in provider fallback; cost estimates; T0/T1 tools with undo; keys in Credential Manager ([guide](docs/user/en/assistant.md)) | ✅ code done · ⏳ real-provider check |
 | **W5** | `GuildaPrivSvc`: privileged Windows service with a typed API (services, HKLM policies, winget), pipe restricted to `GuildaUsers`, plan hashes, double approval, exact undo (`guilda undo --system`), daily restore point, hash-chained audit; T2 tools in the assistant ([guide](docs/user/en/system-changes.md), [ADR-0013](docs/decisions/0013-guilda-privsvc.md), [threat model](docs/security/threat-model.md)) | ✅ code done · ⏳ VM check |
-| W6–W10 | UI, MCP, pentest, self-modification, release | — |
+| **W6** | The UI: `guilda-core` daemon with JSON-RPC protocol v1 and conformance vectors; WinUI 3 shell (tray, Ctrl+Alt+Space, chat, approve/reject/undo, toasts, DPAPI-encrypted history); `GuildaAI` PowerShell module (Ctrl+G) and a Windows Terminal profile ([chat guide](docs/user/en/chat-window.md), [terminal guide](docs/user/en/terminal.md), [ADR-0014](docs/decisions/0014-ui-shell-and-protocol.md)) | 🟡 code done · ⏳ VM check |
+| W6b–W10 | Tauri and the Explorer menu, MCP, pentest, self-modification, release | — |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
 Operational summary for AI agents: [`CLAUDE.md`](CLAUDE.md).
@@ -109,6 +110,17 @@ guilda undo --system --list
 ```
 
 Guides: [es](docs/user/es/cambios-de-sistema.md) · [en](docs/user/en/system-changes.md).
+
+## Chat window and terminal (W6)
+
+```powershell
+[Environment]::SetEnvironmentVariable('GUILDA_CORE_PYTHON', "$PWD\.venv\Scripts\pythonw.exe", 'User')
+dotnet build src/guilda-ui/winui/src/Guilda.Ui.Shell -c Release -p:Platform=x64   # then start GuildaShell.exe
+Import-Module ./src/guilda-pwsh/GuildaAI/GuildaAI.psd1; Enable-GuildaKeyHandler  # Ctrl+G in PowerShell
+```
+
+Guides: chat window [es](docs/user/es/ventana-de-chat.md) · [en](docs/user/en/chat-window.md); terminal
+[es](docs/user/es/terminal.md) · [en](docs/user/en/terminal.md).
 
 ## Development
 

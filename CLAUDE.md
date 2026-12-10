@@ -67,4 +67,7 @@ pwsh ./build.ps1 -Task Test
 | ISO builder (stages, update manifest, drivers) | `builder/New-GuildaIso.ps1`, `builder/stages/`, `builder/manifests/updates.json`, `builder/drivers/` (ADR-0011) |
 | AI core / CLI (Python, `pip install -e src/guilda-core[dev] -e src/guilda-cli`) | `src/guilda-core/`, `src/guilda-cli/` (ADR-0012) |
 | Privileged service (.NET 10, `dotnet test --solution src/guilda-privsvc/Guilda.PrivSvc.slnx`) / installer | `src/guilda-privsvc/`, `provisioning/privsvc/` (ADR-0013) |
+| Protocol v1 schema / conformance vectors | `src/guilda-core/protocol/` (ADR-0014) |
+| WinUI 3 shell / client library (`dotnet test --solution src/guilda-ui/winui/Guilda.Ui.slnx`) | `src/guilda-ui/winui/` (ADR-0014) |
+| GuildaAI PowerShell module (Ctrl+G, Terminal profile) | `src/guilda-pwsh/GuildaAI/` |
 | Threat model | `docs/security/threat-model.md` |

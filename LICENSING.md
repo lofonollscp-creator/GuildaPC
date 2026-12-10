@@ -10,7 +10,7 @@ GuildaOS (Windows edition) uses a **mixed license** model, decided in
 | Shared PowerShell helpers | `tools/common/` | `Apache-2.0` |
 | Privileged service | `src/guilda-privsvc/` | `GPL-3.0-or-later` |
 | UIs (WinUI 3 and Tauri 2) | `src/guilda-ui/` | `GPL-3.0-or-later` |
-| CLI and PowerShell module | `src/guilda-cli/` | `GPL-3.0-or-later` |
+| CLI and PowerShell module | `src/guilda-cli/`, `src/guilda-pwsh/` | `GPL-3.0-or-later` |
 | Provisioning layer | `provisioning/` | `GPL-3.0-or-later` |
 | ISO builder | `builder/` | `GPL-3.0-or-later` |
 | Test VM tooling, software tooling, build scripts, CI | `tools/vm/`, `tools/software/`, `build.ps1`, `.github/` | `GPL-3.0-or-later` |
