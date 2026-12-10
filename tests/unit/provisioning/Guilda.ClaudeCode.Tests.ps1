@@ -6,7 +6,7 @@ BeforeAll {
     $script:ClaudeDir = Join-Path $RepoRoot 'provisioning/claude'
     Import-Module (Join-Path $ClaudeDir 'Guilda.ClaudeCode.psm1') -Force
 
-    function New-Skill([string]$Root, [string]$Name, [string]$Text) {
+    function Write-TestSkill([string]$Root, [string]$Name, [string]$Text) {
         $dir = Join-Path $Root $Name
         $null = New-Item -ItemType Directory -Path $dir -Force
         Set-Content -LiteralPath (Join-Path $dir 'SKILL.md') -Value $Text -NoNewline
@@ -44,7 +44,7 @@ Describe 'Skill validation' {
     BeforeEach { $script:Root = Join-Path $TestDrive ([guid]::NewGuid()) }
 
     It 'reads name and description' {
-        New-Skill $Root 'guilda-demo' "---`nname: guilda-demo`ndescription: Demo. Use when testing.`n---`nBody"
+        Write-TestSkill $Root 'guilda-demo' "---`nname: guilda-demo`ndescription: Demo. Use when testing.`n---`nBody"
         $skill = Get-GuildaSkill -Path $Root
         $skill.Name | Should -Be 'guilda-demo'
         $skill.Description | Should -Be 'Demo. Use when testing.'
@@ -58,7 +58,7 @@ Describe 'Skill validation' {
         @{ Case = 'a description YAML would misread'; Folder = 'guilda-demo'; Text = "---`nname: guilda-demo`ndescription: Note: this`n---`n"; Error = '*plain text*' }
         @{ Case = 'a folder outside the guilda- namespace'; Folder = 'Demo'; Text = "---`nname: Demo`ndescription: d`n---`n"; Error = '*must match*' }
     ) {
-        New-Skill $Root $Folder $Text
+        Write-TestSkill $Root $Folder $Text
         { Get-GuildaSkill -Path $Root } | Should -Throw $Error
     }
 
