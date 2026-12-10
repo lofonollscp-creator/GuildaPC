@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import io
+import shutil
 import sys
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 import keyring
 import pytest
 from guilda_core.config import load_config
+from guilda_core.localrepo import LocalRepo
 from guilda_core.privsvc import PrivSvcError, PrivSvcUnavailable
 from guilda_core.scope import ScopeStore
 from guilda_core.session import Route, Session
@@ -310,3 +312,28 @@ def test_scope_log_reports_tampering(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     store.path.write_text(lines[1] + "\n", encoding="utf-8")
     code, text = call("scope", "log")
     assert code == 5 and "TAMPERED" in text and "chain BROKEN" in text
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_local_init_list_history_undo_delete(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                             capsys: pytest.CaptureFixture[str]) -> None:
+    repo = LocalRepo(tmp_path / "guildaos-local",
+                     validator=lambda f: {"Name": f.name, "Version": "1.0.0", "Ok": True, "Problems": []})
+    monkeypatch.setattr(cli, "open_local_repo", lambda config: repo)
+    monkeypatch.setattr(cli, "ensure_module_path", lambda packages: False)
+    assert call("local", "list")[0] == 2
+    assert "guilda local init" in capsys.readouterr().err
+    code, text = call("local", "init")
+    assert code == 0 and "Created" in text
+    assert "Already there" in call("local", "init")[1]
+    commit = repo.write("Guilda.Local.MyTools", "package.psd1", "@{}\n")
+    assert "Guilda.Local.MyTools: package.psd1" in call("local", "list")[1]
+    assert "add package.psd1" in call("local", "history")[1]
+    code, text = call("local", "validate", "Guilda.Local.MyTools")
+    assert code == 0 and "valid" in text
+    code, text = call("local", "delete", "Guilda.Local.MyTools")
+    assert code == 0 and "Deleted" in text
+    assert "No local packages" in call("local", "list")[1]
+    assert call("local", "undo", text.split("commit ")[1][:12])[0] == 0
+    assert call("local", "undo", commit[:12])[0] == 0
+    assert call("local", "undo")[0] == 2

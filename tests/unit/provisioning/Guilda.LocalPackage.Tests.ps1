@@ -177,8 +177,8 @@ Describe 'Test-GuildaLocalPackage' {
     It 'refuses files that are too large' {
         $dir = Get-TestPackage
         $f = Join-Path $dir 'files/big.txt'
-        [IO.File]::WriteAllBytes($f, [byte[]]::new(1MB + 1))
-        @(Get-Problem $dir) -like '*files/big.txt: larger than 1 MiB*' | Should -Not -BeNullOrEmpty
+        [IO.File]::WriteAllBytes($f, [byte[]]::new(256KB + 1))
+        @(Get-Problem $dir) -like '*files/big.txt: larger than 256 KiB*' | Should -Not -BeNullOrEmpty
     }
 
     It 'refuses package.psd1 problems: <case>' -ForEach @(

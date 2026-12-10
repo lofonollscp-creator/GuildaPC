@@ -40,6 +40,8 @@ class Policy:
         if tool.tier == RiskTier.T0:
             return Verdict(Decision.ALLOW, "T0 read-only")
         if tool.tier == RiskTier.T1:
+            if tool.always_ask:
+                return Verdict(Decision.ASK, "T1 change to code GuildaOS loads: always approved by you")
             if not tool.reversible:
                 return Verdict(Decision.ASK, "T1 change without undo")
             return Verdict(Decision.ALLOW, "T1 reversible user change (undo with 'guilda undo')")

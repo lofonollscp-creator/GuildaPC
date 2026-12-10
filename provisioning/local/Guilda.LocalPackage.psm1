@@ -26,8 +26,9 @@ $script:NamePattern = '^Guilda\.Local\.[A-Z][A-Za-z0-9]{1,39}$'
 $script:VersionPattern = '^\d{1,4}\.\d{1,4}\.\d{1,6}$'
 $script:PackageKeys = 'Name', 'Version', 'Description', 'Includes', 'Overrides', 'Settings'
 $script:MaxFiles = 64
-$script:MaxFileBytes = 1MB
-$script:MaxTotalBytes = 2MB
+# Small enough to travel inline to GuildaPrivSvc (overlay.apply, base64 in one pipe message).
+$script:MaxFileBytes = 256KB
+$script:MaxTotalBytes = 512KB
 $script:DataExtensions = '.txt', '.md', '.json', '.xml', '.toml', '.yaml', '.yml', '.ini', '.cfg', '.css', '.png', '.jpg', '.jpeg', '.bmp', '.ico', '.svg'
 
 # Commands a local module may not call (names compared without path, module prefix or .exe).
@@ -160,12 +161,12 @@ function Test-GuildaLocalPackage {
             ($rel -like 'files/*' -and [IO.Path]::GetExtension($rel).ToLowerInvariant() -in $script:DataExtensions)
         if (-not $allowed) { $problems.Add("${rel}: not allowed in a local package (only package.psd1, the module, README.md and data under files/)."); continue }
         if ($rel -match '[^A-Za-z0-9._/-]') { $problems.Add("${rel}: use letters, digits, '.', '_' and '-' in file names.") }
-        if ($item.Length -gt $script:MaxFileBytes) { $problems.Add("${rel}: larger than 1 MiB.") }
+        if ($item.Length -gt $script:MaxFileBytes) { $problems.Add("${rel}: larger than 256 KiB.") }
         $total += $item.Length
         $files.Add([pscustomobject]@{ Path = $rel; Sha256 = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash; Bytes = $item.Length })
     }
     if ($files.Count -gt $script:MaxFiles) { $problems.Add("More than $($script:MaxFiles) files.") }
-    if ($total -gt $script:MaxTotalBytes) { $problems.Add('More than 2 MiB in all.') }
+    if ($total -gt $script:MaxTotalBytes) { $problems.Add('More than 512 KiB in all.') }
 
     # --- package.psd1: a profile with a few extra rules
     $packageFile = Join-Path $root 'package.psd1'

@@ -41,6 +41,8 @@ class Tool:
     # For changes the user approves: describes exactly what would happen (T2: the service's plan). Called
     # before asking; a ToolError from it refuses the call without asking.
     preview: Callable[[dict[str, Any]], str] | None = None
+    # Asked every time, whatever the autonomy profile (W9: code that loads into PowerShell, ADR-0018).
+    always_ask: bool = False
 
     def __post_init__(self) -> None:
         if not NAME_PATTERN.match(self.name):

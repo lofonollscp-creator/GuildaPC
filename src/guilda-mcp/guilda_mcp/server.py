@@ -25,12 +25,14 @@ from typing import Any, TextIO
 
 import anyio
 import mcp_types as types
+from guilda_core.app import open_local_repo
 from guilda_core.config import CoreConfig, load_config
 from guilda_core.policy import Decision, Policy
 from guilda_core.privsvc import PrivSvcClient
 from guilda_core.runner import run_tool
 from guilda_core.tools.base import RiskTier, Tool, ToolRegistry
 from guilda_core.tools.builtin import builtin_tools
+from guilda_core.tools.local import LocalTools
 from guilda_core.tools.system import SystemTools
 from guilda_core.types import ToolUse
 from guilda_core.undo import UndoJournal
@@ -61,12 +63,21 @@ def build_tools(config: CoreConfig, *, base: Path | None = None, journal: UndoJo
     if privileged:
         for tool in SystemTools(client).tools():
             tools.add(tool)
+    local = open_local_repo(config)
+    if local.exists():
+        for tool in LocalTools(local).tools():
+            tools.add(tool)
     return tools, Policy(config.autonomy, privileged_service=privileged)
 
 
 def visible(tools: ToolRegistry, policy: Policy) -> list[Tool]:
-    """The tools a client may call, in a stable order: everything the policy does not deny."""
-    return sorted((t for t in tools if policy.evaluate(t).decision != Decision.DENY), key=lambda t: t.name)
+    """The tools a client may call, in a stable order: everything the policy does not deny.
+
+    Tools that must always be asked (W9: module code) are left out: over MCP the client's permission mode,
+    not GuildaOS, decides whether the user is asked, so their approval could not be guaranteed.
+    """
+    return sorted((t for t in tools if policy.evaluate(t).decision != Decision.DENY and not t.always_ask),
+                  key=lambda t: t.name)
 
 
 def describe(tool: Tool) -> types.Tool:
@@ -89,7 +100,7 @@ def describe(tool: Tool) -> types.Tool:
 
 def delegated_approver(tool: Tool, args: dict[str, object], reason: str) -> bool:
     """ASK decisions over MCP: the client has already asked the user, and T2 asks again in GuildaPrivSvc."""
-    return tool.tier in (RiskTier.T1, RiskTier.T2)
+    return tool.tier in (RiskTier.T1, RiskTier.T2) and not tool.always_ask
 
 
 def create_server(tools: ToolRegistry, policy: Policy) -> Server[Any]:

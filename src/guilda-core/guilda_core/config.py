@@ -47,6 +47,12 @@ DEFAULTS: dict[str, Any] = {
         # T1 writes are confined to this folder; empty = the user's profile folder.
         "write_root": "",
     },
+    "local": {
+        # W9 (ADR-0018): the git repository of local packages; empty = %USERPROFILE%\guildaos-local.
+        "repo": "",
+        # Test-GuildaLocalPackage.ps1; empty = the copy GuildaOS installs under %ProgramData%\GuildaOS\layer.
+        "validator": "",
+    },
     "providers": {
         # Owner's choice (ADR-0012). The other providers have no default model on purpose.
         "anthropic": {"model": "claude-sonnet-5-5", "effort": "medium", "max_tokens": 16000, "fallbacks": True},
@@ -139,6 +145,16 @@ class CoreConfig:
     def history_enabled(self) -> bool:
         return bool(self.data["history"]["enabled"])
 
+    @property
+    def local_repo(self) -> Path | None:
+        raw = str(self.data["local"]["repo"])
+        return Path(raw).expanduser() if raw else None
+
+    @property
+    def local_validator(self) -> Path | None:
+        raw = str(self.data["local"]["validator"])
+        return Path(raw).expanduser() if raw else None
+
     def provider(self, name: str) -> ProviderConfig:
         raw = dict(self.data["providers"].get(name, {}))
         model = raw.pop("model", None)
@@ -193,6 +209,9 @@ def _validate(data: dict[str, Any]) -> None:
                           " Ctrl and/or Alt, optionally Shift, and one key (not the Windows key or F12)")
     if not isinstance(data["history"]["enabled"], bool):
         raise ConfigError("history.enabled must be true or false")
+    for key in ("repo", "validator"):
+        if not isinstance(data["local"][key], str):
+            raise ConfigError(f"local.{key} must be a path (text)")
     if not isinstance(data["pricing"], dict):
         raise ConfigError("pricing must be a table of models")
     for model, raw in data["pricing"].items():

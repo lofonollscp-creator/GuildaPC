@@ -11,8 +11,9 @@ from datetime import UTC, datetime
 from typing import Any, TextIO
 
 from guilda_core import credentials
-from guilda_core.app import create_session, open_provider
+from guilda_core.app import create_session, open_local_repo, open_provider
 from guilda_core.config import UI_FRONTENDS, ConfigError, CoreConfig, default_paths, load_config, set_string
+from guilda_core.localrepo import ensure_module_path
 from guilda_core.pricing import BUILTIN, FREE_PROVIDERS, PRICES_SOURCE, PRICES_VERIFIED_ON, Price, format_spend
 from guilda_core.privsvc import PrivSvcClient, PrivSvcError
 from guilda_core.providers.base import available_providers
@@ -276,6 +277,45 @@ def cmd_scope(_: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def cmd_local(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
+    """The local package repository (W9): your own changes to GuildaOS, one git commit each."""
+    repo = open_local_repo(config)
+    if args.action == "init":
+        created = repo.init()
+        out.write(f"{'Created' if created else 'Already there:'} {repo.root}\n")
+        if ensure_module_path(repo.packages):
+            out.write(f"Added {repo.packages} to your PSModulePath; open a new terminal to use the modules.\n")
+        return 0
+    if args.action == "list":
+        packages = repo.list_packages()
+        if not packages:
+            out.write(f"No local packages in {repo.packages}.\n")
+        for p in packages:
+            out.write(f"{p['name']}: {', '.join(p['files']) or '(empty)'}\n")
+        return 0
+    if args.action == "history":
+        for row in repo.history(args.limit):
+            out.write(f"{row['commit'][:12]}  {row['at']}  {row['author']}: {row['subject']}\n")
+        return 0
+    if not args.target:
+        raise ValueError(f"usage: guilda local {args.action} {'COMMIT' if args.action == 'undo' else 'PACKAGE'}")
+    if args.action == "validate":
+        report = repo.validate(args.target)
+        state = "valid" if report.get("Ok") else "NOT valid"
+        out.write(f"{report.get('Name')} {report.get('Version') or '?'}: {state}\n")
+        for problem in report.get("Problems") or []:
+            out.write(f" - {problem}\n")
+        return 0 if report.get("Ok") else 1
+    if args.action == "undo":
+        commit = repo.undo(args.target)
+        out.write(f"Reverted {args.target} as {commit[:12]}.\n")
+        return 0
+    # delete: the whole package, as one commit (undo brings it back)
+    commit = repo.delete(args.target, "", "deleted by the user with 'guilda local delete'")
+    out.write(f"Deleted {args.target} in commit {commit[:12]} ('guilda local undo {commit[:12]}' brings it back).\n")
+    return 0
+
+
 def cmd_config(config: CoreConfig, _: argparse.Namespace, out: TextIO) -> int:
     out.write("files: " + (", ".join(str(p) for p in config.sources) or "none (defaults)") + "\n")
     out.write(f"provider={config.default_provider} autonomy={config.autonomy} write_root={config.write_root}\n")
@@ -341,6 +381,11 @@ def build_parser() -> argparse.ArgumentParser:
     scope.add_argument("--days", type=int, default=7, help="how long the entry lasts (1-90 days, default 7)")
     scope.add_argument("--all", action="store_true", help="list expired entries too")
     scope.set_defaults(func=cmd_scope)
+    local = sub.add_parser("local", help="your local GuildaOS packages: a git repository the assistant can edit")
+    local.add_argument("action", choices=["init", "list", "validate", "history", "undo", "delete"])
+    local.add_argument("target", nargs="?", help="a package (Guilda.Local.<Name>) or, for undo, a commit")
+    local.add_argument("--limit", type=int, default=20, help="history: how many commits")
+    local.set_defaults(func=cmd_local)
     ui = sub.add_parser("ui", help="show or choose the chat window (winui or tauri)")
     ui.add_argument("action", choices=["show", "set"])
     ui.add_argument("frontend", nargs="?", choices=UI_FRONTENDS)
