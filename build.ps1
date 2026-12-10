@@ -4,7 +4,7 @@
     GuildaOS build/test entry point (cross-platform PowerShell 7).
 .PARAMETER Task
     Lint  : PSScriptAnalyzer on all PowerShell, shellcheck on all shell scripts, SPDX header check.
-    Test  : Pester unit tests and shell tests.
+    Test  : Pester unit tests, pytest, dotnet test (GuildaPrivSvc, with its coverage gate) and shell tests.
     All   : Lint then Test (default).
 .PARAMETER CI
     Writes NUnit XML test results to TestResults/ and fails on any finding.
@@ -118,6 +118,17 @@ function Invoke-Test {
 
     Write-Host '== pytest (Python packages)' -ForegroundColor Cyan
     Invoke-PythonPackage -Module pytest -Arguments @('-q')
+
+    Write-Host '== dotnet test (GuildaPrivSvc, coverage gate 90 %)' -ForegroundColor Cyan
+    $solution = Join-Path $root 'src/guilda-privsvc/Guilda.PrivSvc.slnx'
+    if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+        if ($script:CIMode) { $failures.Add('dotnet not installed') } else { Write-Warning 'dotnet SDK 10 not installed; skipping' }
+    } else {
+        $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+        $env:DOTNET_NOLOGO = '1'
+        & dotnet test --solution $solution
+        if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet test: exit $LASTEXITCODE") }
+    }
 
     Write-Host '== shell tests' -ForegroundColor Cyan
     if ($IsWindows) {
