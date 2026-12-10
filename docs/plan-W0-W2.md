@@ -48,3 +48,14 @@ Catálogo integradas, limpieza conservadora sin `/ResetBase`, solo VM por ahora.
 Hecho: módulo `Guilda.Builder`, etapas 01–10, orquestador con `-WhatIf` y `-Resume`, tests con backends simulados,
 guías [es](user/es/builder.md)/[en](user/en/builder.md), [nota de aprendizaje](learning/W3-builder.md) y
 [registro de verificación](verification/2026-12-w3.md). Pendiente: primera construcción real y prueba en la VM.
+
+## W4 — guilda-core + CLI ✅ código · ⏳ prueba con proveedores reales
+
+Decisiones en [ADR-0012](decisions/0012-guilda-core.md): SDK oficial de cada proveedor, Claude Sonnet 5.5 por
+defecto, claves con `keyring` (Administrador de credenciales), Claude + OpenAI + Mistral + OpenRouter + Ollama +
+genérico compatible.
+
+Hecho: proveedores, sesión con bucle de herramientas, políticas T0–T3 (T2/T3 rechazadas hasta W5), herramientas
+T0 y `fs_write` T1 con deshacer, `core.toml` en capas, CLI `guilda`, tests con los SDK reales y transporte simulado,
+guías [es](user/es/asistente.md)/[en](user/en/assistant.md), [nota](learning/W4-guilda-core.md) y
+[verificación](verification/2026-12-w4.md). Pendiente: `guilda chat` con claves reales de cada proveedor y en la VM.

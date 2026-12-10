@@ -65,3 +65,4 @@ pwsh ./build.ps1 -Task Test
 | Unattended install generator | `provisioning/unattend/` |
 | Branding sources / generated assets | `provisioning/branding/` (`tools/branding/build_assets.py`) |
 | ISO builder (stages, update manifest, drivers) | `builder/New-GuildaIso.ps1`, `builder/stages/`, `builder/manifests/updates.json`, `builder/drivers/` (ADR-0011) |
+| AI core / CLI (Python, `pip install -e src/guilda-core[dev] -e src/guilda-cli`) | `src/guilda-core/`, `src/guilda-cli/` (ADR-0012) |
