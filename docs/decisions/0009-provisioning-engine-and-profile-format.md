@@ -1,6 +1,6 @@
 # ADR-0009: Provisioning engine with its own journal; profiles as PowerShell data files
 
-- **Status:** accepted. **Partially supersedes ADR-0007** for system settings. WinGet Configuration / DSC v3 stays the format for *software* (W2).
+- **Status:** accepted. **Partially supersedes ADR-0007** for system settings. Its plan to install software with WinGet Configuration / DSC v3 is superseded by [ADR-0010](0010-software-installation.md).
 - **Date:** 2026-12-10
 - **Milestone:** W1
 

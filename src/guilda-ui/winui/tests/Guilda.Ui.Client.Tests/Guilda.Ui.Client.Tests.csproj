@@ -1,0 +1,25 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --coverlet --coverlet-include "[Guilda.Ui.Client]*" --coverlet-output-format cobertura --coverlet-threshold 90 --coverlet-threshold-type line --coverlet-threshold-type branch --coverlet-threshold-stat total</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="coverlet.MTP" Version="10.1.1" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Guilda.Ui.Client\Guilda.Ui.Client.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The protocol's conformance vectors, shared with the daemon's tests. -->
+    <None Include="..\..\..\..\guilda-core\protocol\conformance\*.json" Link="conformance\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\guilda-core\protocol\conformance\fixtures\*" Link="conformance\fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

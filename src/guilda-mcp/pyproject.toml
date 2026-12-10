@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "guilda-mcp"
+version = "1.0.0rc1"
+description = "GuildaOS MCP server: the system tools for Claude Code and other MCP clients, under the same policy"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = ["guilda-core==1.0.0rc1", "mcp>=2.3,<3"]
+
+[project.scripts]
+guilda-mcp = "guilda_mcp.server:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=9.2", "mypy>=2.4", "ruff>=0.17"]
+
+[tool.setuptools.packages.find]
+include = ["guilda_mcp*"]
+
+[tool.setuptools.package-data]
+guilda_mcp = ["py.typed"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"]
+
+[tool.mypy]
+strict = true
+# The core is installed in editable mode, which mypy cannot follow.
+mypy_path = "../guilda-core"
+python_version = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,386 @@
+{
+ "$comment": "SPDX-License-Identifier: Apache-2.0",
+ "name": "07-attachments",
+ "description": "Protocol v1.1: files attached by path are read by the daemon, wrapped as untrusted, kept in history; refusals use -32008 and start no turn.",
+ "script": [
+  {
+   "echo_attachments": true,
+   "blocks": [
+    {
+     "text": "Noted."
+    }
+   ],
+   "stop": "end_turn"
+  }
+ ],
+ "steps": [
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+     "protocol": 1,
+     "client": {
+      "name": "conformance",
+      "version": "1"
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "protocol": 1,
+     "features": [
+      "attachments"
+     ]
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "session.open",
+    "params": {}
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+     "session_id": "$save:session"
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session}",
+     "text": "What do these say?",
+     "attachments": [
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:pixel.png"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "result": {
+     "turn_id": "$save:turn"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.text",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "text": "<untrusted source=\"file\" name=\"note.txt\">\nMeeting at nine. Bring the slides.\n</untrusted>\n[attached image \"pixel.png\" (image/png)] (this model cannot see images)"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.text",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "text": "Noted."
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.completed",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "stop_reason": "end_turn",
+     "conversation_id": "$save:conversation"
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "session.close",
+    "params": {
+     "session_id": "${session}"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {}
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "method": "session.open",
+    "params": {
+     "conversation_id": "${conversation}"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "result": {
+     "session_id": "$save:session2",
+     "messages": [
+      {
+       "role": "user",
+       "text": "What do these say?",
+       "tools": [],
+       "attachments": [
+        {
+         "name": "note.txt",
+         "media_type": "text/plain"
+        },
+        {
+         "name": "pixel.png",
+         "media_type": "image/png"
+        }
+       ]
+      },
+      {
+       "role": "assistant",
+       "text": "<untrusted source=\"file\" name=\"note.txt\">\nMeeting at nine. Bring the slides.\n</untrusted>\n[attached image \"pixel.png\" (image/png)] (this model cannot see images)Noted.",
+       "tools": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session2}",
+     "text": "x",
+     "attachments": [
+      {
+       "path": "$fixture:data.bin"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "error": {
+     "code": -32008,
+     "message": "$any",
+     "data": {
+      "path": "$any",
+      "reason": "binary"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session2}",
+     "text": "x",
+     "attachments": [
+      {
+       "path": "notes/relative.txt"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "error": {
+     "code": -32008,
+     "message": "$any",
+     "data": {
+      "path": "notes/relative.txt",
+      "reason": "not_absolute"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 8,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session2}",
+     "text": "x",
+     "attachments": [
+      {
+       "path": "$fixture:missing.txt"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 8,
+    "error": {
+     "code": -32008,
+     "message": "$any",
+     "data": {
+      "path": "$any",
+      "reason": "not_found"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 9,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session2}",
+     "text": "x",
+     "attachments": [
+      {
+       "path": "$fixture:"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 9,
+    "error": {
+     "code": -32008,
+     "message": "$any",
+     "data": {
+      "path": "$any",
+      "reason": "not_a_file"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 10,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session2}",
+     "text": "x",
+     "attachments": [
+      {
+       "path": "$fixture:note.txt",
+       "name": "n"
+      }
+     ]
+    }
+   },
+   "invalid": true
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 10,
+    "error": {
+     "code": -32602,
+     "message": "$any"
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 11,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session2}",
+     "text": "x",
+     "attachments": [
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      },
+      {
+       "path": "$fixture:note.txt"
+      }
+     ]
+    }
+   },
+   "invalid": true
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 11,
+    "error": {
+     "code": -32602,
+     "message": "$any"
+    }
+   }
+  }
+ ]
+}

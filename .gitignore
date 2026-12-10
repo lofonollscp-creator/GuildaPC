@@ -50,3 +50,11 @@ target/
 *.swp
 Thumbs.db
 .DS_Store
+
+# Third-party drivers for the builder (local only)
+builder/drivers/*
+!builder/drivers/README.md
+*.egg-info/
+
+# Python coverage data
+.coverage

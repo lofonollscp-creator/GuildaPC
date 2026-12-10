@@ -1,0 +1,25 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Deterministic>true</Deterministic>
+    
+    <Company>GuildaOS</Company>
+    <Product>GuildaOS</Product>
+    <Version>1.0.0-rc.1</Version>
+    <!-- Supply chain (ADR-0020): every project records its whole package graph, with content hashes, in
+         packages.lock.json. In CI (GitHub Actions sets CI=true) restore refuses any change to it, so a
+         new or replaced package needs a committed lock update. Refresh: dotnet restore force-evaluate. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <!-- The release publishes with -r win-x64, and restore passes that runtime to every referenced project too.
+         Every project lists the same runtimes, so the lock covers them and a restore with or without -r
+         sees one set (otherwise locked restore fails with NU1004). Builds stay portable. -->
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+</Project>

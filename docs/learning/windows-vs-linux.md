@@ -84,3 +84,14 @@ práctica. Linux = la edición Linux de GuildaOS (Ubuntu 26.04 + KDE Plasma) sal
 | Drivers | `.sys` firmados por Microsoft (WHQL), `pnputil`, DISM `/Add-Driver` | módulos del kernel, DKMS, `modprobe` | W3 |
 | Shell | PowerShell 7 (objetos .NET), `cmd` | bash/zsh (texto) | todos |
 | Linux dentro / Windows dentro | WSL2 (VM ligera con kernel Linux real) | Wine, VM con KVM | W2/W8 |
+| Red aislada para VMs | Conmutador Hyper-V *Private* | red libvirt `isolated` | W8 |
+| Configurar una VM al primer arranque | cloud-init con ISO `CIDATA` (creada con IMAPI2) | cloud-init con `cloud-localds` | W8 |
+| Ruta de búsqueda de módulos | `PSModulePath` (usuario en `HKCU\Environment`, más las carpetas de PowerShell) | `PYTHONPATH`, `perl -I`, `~/.local/lib` | W9 |
+| Capa local que sobrevive a actualizaciones | overlay en `%ProgramData%` escrito por un servicio | `/etc` frente a `/usr`, *drop-ins* `*.d/`, `/usr/local` | W9 |
+| Personalizar una imagen de instalación | DISM sobre `install.wim` | `mkosi`, `debootstrap`, `archiso` | W3/W9 |
+| Firma de lo que se distribuye | Authenticode con sello de tiempo (Artifact Signing) | firma GPG del repositorio (`Release.gpg`) | W10 |
+| Actualizar una aplicación | actualizador propio con UAC, winget | `apt`/`dnf` como root | W10 |
+| Origen comprobable de una compilación | atestaciones de GitHub, SBOM | compilaciones reproducibles, SBOM | W10 |
+| Fijar dependencias por contenido | `requirements.txt` con `--hash`, acciones por SHA | hashes en el fichero `Packages` firmado de `apt` | W10b |
+| Instalar software en el primer arranque | `FirstLogonCommands` en `autounattend.xml` | `cloud-init` (`runcmd`), preseed `late_command` | W10c |
+| Desempaquetar un archivo sin salir de la carpeta | comprobar cada ruta del zip (zip slip) | `tar` quita `/` y `..` por defecto | W10c |

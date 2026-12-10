@@ -58,7 +58,9 @@ function New-GuildaUnattendXml {
         [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,14}$')][string]$ComputerName = 'GUILDAOS',
         [ValidateSet('Interactive', 'WipeDisk0')][string]$DiskMode = 'Interactive',
         [switch]$ConfirmWipeDisk0,
-        [switch]$ForcePasswordChange
+        [switch]$ForcePasswordChange,
+        # Commands run once, elevated, at the first sign-in of the administrator (W3 builder).
+        [string[]]$FirstLogonCommand = @()
     )
 
     if ($UserName -in 'Administrator', 'Administrador', 'Guest', 'Invitado', 'DefaultAccount', 'WDAGUtilityAccount') {
@@ -68,6 +70,9 @@ function New-GuildaUnattendXml {
         throw 'DiskMode WipeDisk0 ERASES the whole first disk. Use it only for VMs, and pass -ConfirmWipeDisk0 to confirm.'
     }
     if ($Password.Length -lt 8) { throw 'Use a password of at least 8 characters.' }
+    foreach ($c in $FirstLogonCommand) {
+        if ([string]::IsNullOrWhiteSpace($c) -or $c.Length -gt 1024 -or $c -match '[\r\n\x00]') { throw 'Each FirstLogonCommand must be one non-empty line of at most 1024 characters.' }
+    }
 
     $preset = $script:LanguagePresets[$UILanguage]
     if (-not $InputLocale) { $InputLocale = $preset.InputLocale }
@@ -185,12 +190,20 @@ function New-GuildaUnattendXml {
     $null = & $el $la 'DisplayName' $DisplayName
     $null = & $el $la 'Group' 'Administrators'
     $null = & $el $la 'Name' $UserName
-    if ($ForcePasswordChange) {
+    $commands = [System.Collections.Generic.List[object]]::new()
+    $i = 0
+    foreach ($c in $FirstLogonCommand) { $i++; $commands.Add(@($c, "GuildaOS: first sign-in step $i")) }
+    if ($ForcePasswordChange) { $commands.Add(@("net user `"$UserName`" /logonpasswordchg:yes", 'GuildaOS: require a new password at next sign-in')) }
+    if ($commands.Count -gt 0) {
         $flc = & $el $shell 'FirstLogonCommands'
-        $cmd = & $el $flc 'SynchronousCommand'; & $add $cmd
-        $null = & $el $cmd 'Order' '1'
-        $null = & $el $cmd 'CommandLine' "net user `"$UserName`" /logonpasswordchg:yes"
-        $null = & $el $cmd 'Description' 'GuildaOS: require a new password at next sign-in'
+        $order = 0
+        foreach ($c in $commands) {
+            $order++
+            $cmd = & $el $flc 'SynchronousCommand'; & $add $cmd
+            $null = & $el $cmd 'Order' "$order"
+            $null = & $el $cmd 'CommandLine' $c[0]
+            $null = & $el $cmd 'Description' $c[1]
+        }
     }
     $null = & $el $shell 'TimeZone' $TimeZone
 

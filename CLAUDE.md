@@ -57,9 +57,33 @@ pwsh ./build.ps1 -Task Test
 | Decisions | `docs/decisions/NNNN-*.md` |
 | ⚠️ verification log | `docs/verification/` |
 | Windows vs Linux learning journal | `docs/learning/windows-vs-linux.md` |
-| Test VMs | `tools/vm/hyperv/`, `tools/vm/qemu/` |
+| Test VMs | `tools/vm/hyperv/`, `tools/vm/qemu/`; VMware is manual only (`docs/user/{es/vm-vmware,en/vmware-vm}.md`) |
 | Expected official ISO hashes | `builder/manifests/iso-hashes.json` |
 | Metrics experiments | `learning/metrics/` |
-| Provisioning engine / profiles | `provisioning/modules/Guilda.Provision/`, `provisioning/profiles/*.psd1` (ADR-0009) |
+| Provisioning engine / profiles | `provisioning/modules/Guilda.Provision/`, `provisioning/profiles/*.psd1` (ADR-0009, ADR-0010) |
+| Software profiles / winget id check | `provisioning/profiles/{essentials,web,office,dev,full}.psd1`, `tools/software/` |
 | Unattended install generator | `provisioning/unattend/` |
 | Branding sources / generated assets | `provisioning/branding/` (`tools/branding/build_assets.py`) |
+| ISO builder (stages, update manifest, drivers) | `builder/New-GuildaIso.ps1`, `builder/stages/`, `builder/manifests/updates.json`, `builder/drivers/` (ADR-0011) |
+| AI core / CLI (Python, `pip install -e src/guilda-core[dev] -e src/guilda-cli -e src/guilda-mcp`) | `src/guilda-core/`, `src/guilda-cli/` (ADR-0012) |
+| Privileged service (.NET 10, `dotnet test --solution src/guilda-privsvc/Guilda.PrivSvc.slnx`) / installer | `src/guilda-privsvc/`, `provisioning/privsvc/` (ADR-0013) |
+| Protocol v1 schema / conformance vectors | `src/guilda-core/protocol/` (ADR-0014) |
+| WinUI 3 shell / client library (`dotnet test --solution src/guilda-ui/winui/Guilda.Ui.slnx`) | `src/guilda-ui/winui/` (ADR-0014) |
+| GuildaAI PowerShell module (Ctrl+G, Terminal profile) | `src/guilda-pwsh/GuildaAI/` |
+| Tauri chat window (Rust client + Svelte 5, `cargo test --workspace`, `npm test` in `app/`) | `src/guilda-ui/tauri/` (ADR-0015) |
+| Explorer menu DLL / sparse package / VM-only install script | `src/guilda-ui/explorer/`, `provisioning/explorer/` (ADR-0015) |
+| MCP server (`pip install -e src/guilda-mcp`) | `src/guilda-mcp/` (ADR-0016) |
+| System CLAUDE.md, skills, Claude Code setup script | `provisioning/claude/` (ADR-0016) |
+| Pentest profile, `tools.toml` + installer (Kali apt, pinned downloads) | `provisioning/profiles/pentest.psd1`, `provisioning/pentest/` (ADR-0017) |
+| Isolated Hyper-V lab (Private switch, Kali + DVWA/Juice Shop) | `tools/lab/` (ADR-0017) |
+| Pentest scope store (`guilda scope`) | `src/guilda-core/guilda_core/scope.py` (ADR-0017) |
+| Local packages: format, checker (`Test-GuildaLocalPackage`) | `provisioning/local/` (ADR-0018) |
+| Local package repo and `local_*` tools (`guilda local`) | `src/guilda-core/guilda_core/localrepo.py`, `guilda_core/tools/local.py` (ADR-0018) |
+| Overlay / ISO rebuild operations, build job | `src/guilda-privsvc/src/Guilda.PrivSvc.Core/LocalOperations.cs`, `BuildJobs.cs`, host `OverlayBackend.cs`, `IsoBuildJob.cs` (ADR-0018) |
+| Version (single source), changelog, roadmap | `VERSION`, `CHANGELOG.md`, `ROADMAP.md`; bump with `Set-GuildaVersion` (`tools/release/Guilda.Release.psm1`) (ADR-0019) |
+| Release bundle, installer, updater, release workflow | `tools/release/` (`Build-GuildaRelease.ps1`, `Install-GuildaOS.ps1`, `Update-GuildaOS.ps1`, `Guilda.Bundle.psm1`), `.github/workflows/release.yml` (ADR-0019) |
+| `guilda update` (GitHub Releases feed) | `src/guilda-core/guilda_core/update.py` (ADR-0019) |
+| Developer guides (add a provider / tool / profile) | `docs/dev/` |
+| Supply chain: SHA-pinned actions, Dependabot, wheelhouse hash lock (`Update-GuildaWheelhouseLock.ps1`, `check_wheelhouse_lock.py`) | `.github/dependabot.yml`, `tools/release/wheelhouse/` (ADR-0020) |
+| Final ISO (release bundle + Python inside, installed at first sign-in) | `builder/New-GuildaFinalIso.ps1` (one command), `builder/stages/01-verify.ps1`, `06-inject.ps1`, `07-unattend.ps1`, `docs/user/{es/iso-final,en/final-iso}.md` (ADR-0021) |
+| Threat model | `docs/security/threat-model.md` |

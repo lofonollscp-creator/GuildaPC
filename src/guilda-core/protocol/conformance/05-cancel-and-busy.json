@@ -1,0 +1,162 @@
+{
+ "$comment": "SPDX-License-Identifier: Apache-2.0",
+ "name": "05-cancel-and-busy",
+ "description": "One turn at a time per session; cancelling ends it with turn.failed.",
+ "script": [
+  {
+   "hold": true
+  }
+ ],
+ "steps": [
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+     "protocol": 1,
+     "client": {
+      "name": "conformance",
+      "version": "1"
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "protocol": 1,
+     "core_version": "$any",
+     "history": {
+      "enabled": true,
+      "encrypted": false
+     },
+     "privileged": false,
+     "providers": "$any",
+     "ui": {
+      "frontend": "winui",
+      "hotkey": "Ctrl+Alt+Space"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "session.open",
+    "params": {
+     "save": false
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+     "session_id": "$save:session",
+     "conversation_id": null,
+     "provider": "scripted",
+     "model": "scripted-1",
+     "saved": false,
+     "notices": [],
+     "messages": []
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session}",
+     "text": "Wait"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "result": {
+     "turn_id": "$save:turn"
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "session.send",
+    "params": {
+     "session_id": "${session}",
+     "text": "Again"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "error": {
+     "code": -32002,
+     "message": "$any"
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "method": "turn.cancel",
+    "params": {
+     "turn_id": "${turn}"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "method": "turn.failed",
+    "params": {
+     "turn_id": "${turn}",
+     "session_id": "${session}",
+     "code": "cancelled",
+     "message": "$any"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "result": {
+     "cancelled": true
+    }
+   }
+  },
+  {
+   "client": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "method": "turn.cancel",
+    "params": {
+     "turn_id": "${turn}"
+    }
+   }
+  },
+  {
+   "server": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "result": {
+     "cancelled": false
+    }
+   }
+  }
+ ]
+}

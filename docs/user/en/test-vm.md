@@ -58,6 +58,8 @@ the **2023 CA**. A *Secure Boot violation* on the QEMU VM means your distributio
 template lacks the 2023 keys. Update `ovmf` / `edk2-ovmf`, or pass a suitable template with
 `--ovmf-vars`. **Do not disable Secure Boot.**
 
+VMware Workstation Pro is not scripted, but there is a manual guide: [Test the ISO in VMware](vmware-vm.md).
+
 ## W0 acceptance checklist
 
 - [ ] Secure Boot on (`Confirm-SecureBootUEFI` → `True` in the guest).

@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:guildaos:protocol:guilda-core:1",
+  "$comment": "SPDX-License-Identifier: Apache-2.0. Protocol between guilda-core and its UIs (ADR-0003, ADR-0014). Definitions are named '<method>.params', '<method>.result' and, for notifications, '<method>.params'.",
+  "title": "guilda-core UI protocol, version 1",
+  "x-protocol-version": 1,
+  "x-framing": "JSON-RPC 2.0, one compact UTF-8 JSON object per line terminated by \\n, at most 1048576 bytes per line",
+  "x-requests": ["initialize", "session.open", "session.close", "session.send", "turn.cancel", "approval.respond", "history.list", "history.delete", "undo.list", "undo.apply", "shutdown"],
+  "x-notifications": ["turn.text", "turn.provider_switched", "turn.tool_started", "turn.tool_finished", "approval.requested", "approval.closed", "turn.completed", "turn.failed"],
+  "x-errors": {
+    "-32700": "parse error", "-32600": "invalid request", "-32601": "method not found", "-32602": "invalid params", "-32603": "internal error",
+    "-32001": "unknown session", "-32002": "busy", "-32003": "provider error", "-32004": "GuildaPrivSvc error (data.code has the service's code)",
+    "-32005": "not found", "-32006": "not initialized", "-32007": "unsupported protocol (data.supported lists the versions)",
+    "-32008": "attachment refused (protocol 1.1; data.path and data.reason: not_absolute, not_found, not_a_file, too_large, too_many, binary, unreadable)"
+  },
+  "$defs": {
+    "id": {"type": ["string", "integer"]},
+    "short_id": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+    "conversation_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "nonempty": {"type": "string", "minLength": 1},
+    "empty": {"type": "object", "additionalProperties": false},
+
+    "request": {
+      "type": "object", "required": ["jsonrpc", "method"], "additionalProperties": false,
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"$ref": "#/$defs/id"}, "method": {"type": "string"}, "params": {"type": "object"}}
+    },
+    "response": {
+      "type": "object", "required": ["jsonrpc", "id"], "additionalProperties": false,
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null", "description": "only when the request could not be read"}]}, "result": {}, "error": {"$ref": "#/$defs/error"}},
+      "oneOf": [{"required": ["result"]}, {"required": ["error"]}]
+    },
+    "notification": {
+      "type": "object", "required": ["jsonrpc", "method", "params"], "additionalProperties": false,
+      "properties": {"jsonrpc": {"const": "2.0"}, "method": {"type": "string"}, "params": {"type": "object"}}
+    },
+    "error": {
+      "type": "object", "required": ["code", "message"], "additionalProperties": false,
+      "properties": {"code": {"type": "integer"}, "message": {"type": "string"}, "data": {}}
+    },
+
+    "initialize.params": {
+      "type": "object", "required": ["protocol"], "additionalProperties": false,
+      "properties": {
+        "protocol": {"const": 1},
+        "client": {"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "string"}}}
+      }
+    },
+    "initialize.result": {
+      "type": "object", "required": ["protocol", "core_version", "history", "providers", "privileged", "ui"],
+      "properties": {
+        "protocol": {"const": 1},
+        "core_version": {"type": "string"},
+        "history": {"type": "object", "required": ["enabled", "encrypted"], "properties": {"enabled": {"type": "boolean"}, "encrypted": {"type": "boolean"}}},
+        "providers": {"type": "array", "items": {"type": "object", "required": ["name", "model", "default"],
+          "properties": {"name": {"type": "string"}, "model": {"type": ["string", "null"]}, "default": {"type": "boolean"}}}},
+        "privileged": {"type": "boolean", "description": "GuildaPrivSvc answered: system tools (T2) are available"},
+        "features": {"type": "array", "items": {"type": "string"},
+          "description": "protocol 1.1: optional additions this core supports, e.g. attachments. Absent means none."},
+        "ui": {"type": "object", "required": ["frontend", "hotkey"],
+          "properties": {"frontend": {"enum": ["winui", "tauri"]}, "hotkey": {"type": "string"}}}
+      }
+    },
+
+    "session.open.params": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "provider": {"type": "string", "minLength": 1, "maxLength": 64},
+        "model": {"type": "string", "minLength": 1, "maxLength": 256},
+        "conversation_id": {"$ref": "#/$defs/conversation_id", "description": "resume a stored conversation"},
+        "save": {"type": "boolean", "default": true, "description": "false: this conversation is never written to history"}
+      }
+    },
+    "session.open.result": {
+      "type": "object", "required": ["session_id", "conversation_id", "provider", "model", "saved", "notices", "messages"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/short_id"},
+        "conversation_id": {"oneOf": [{"$ref": "#/$defs/conversation_id"}, {"type": "null"}]},
+        "provider": {"type": "string"}, "model": {"type": "string"},
+        "saved": {"type": "boolean"},
+        "notices": {"type": "array", "items": {"type": "string"}},
+        "messages": {"type": "array", "items": {"$ref": "#/$defs/display_message"}}
+      }
+    },
+    "display_message": {
+      "type": "object", "required": ["role", "text", "tools"], "additionalProperties": false,
+      "properties": {
+        "role": {"enum": ["user", "assistant"]}, "text": {"type": "string"},
+        "tools": {"type": "array", "items": {"type": "object", "required": ["name", "is_error"], "additionalProperties": false,
+          "properties": {"name": {"type": "string"}, "is_error": {"type": "boolean"}}}},
+        "attachments": {"type": "array", "description": "protocol 1.1: files attached to a user turn",
+          "items": {"type": "object", "required": ["name", "media_type"], "additionalProperties": false,
+            "properties": {"name": {"type": "string"}, "media_type": {"type": "string"}}}}
+      }
+    },
+    "session.close.params": {"type": "object", "required": ["session_id"], "additionalProperties": false, "properties": {"session_id": {"type": "string"}}},
+    "session.close.result": {"$ref": "#/$defs/empty"},
+    "session.send.params": {
+      "type": "object", "required": ["session_id", "text"], "additionalProperties": false,
+      "properties": {"session_id": {"type": "string"}, "text": {"type": "string", "minLength": 1, "maxLength": 100000},
+        "attachments": {"type": "array", "maxItems": 10, "description": "protocol 1.1 (feature attachments): absolute paths the daemon reads as the user",
+          "items": {"type": "object", "required": ["path"], "additionalProperties": false,
+            "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 32767}}}}}
+    },
+    "session.send.result": {"type": "object", "required": ["turn_id"], "properties": {"turn_id": {"$ref": "#/$defs/short_id"}}},
+    "turn.cancel.params": {"type": "object", "required": ["turn_id"], "additionalProperties": false, "properties": {"turn_id": {"type": "string"}}},
+    "turn.cancel.result": {"type": "object", "required": ["cancelled"], "properties": {"cancelled": {"type": "boolean"}}},
+    "approval.respond.params": {
+      "type": "object", "required": ["approval_id", "approved"], "additionalProperties": false,
+      "properties": {"approval_id": {"type": "string"}, "approved": {"type": "boolean"}}
+    },
+    "approval.respond.result": {"$ref": "#/$defs/empty"},
+    "history.list.params": {"$ref": "#/$defs/empty"},
+    "history.list.result": {
+      "type": "object", "required": ["conversations"],
+      "properties": {"conversations": {"type": "array", "items": {"type": "object",
+        "required": ["id", "title", "updated", "provider", "model", "messages", "readable"],
+        "properties": {"id": {"$ref": "#/$defs/conversation_id"}, "title": {"type": "string"}, "updated": {"type": "string"},
+          "provider": {"type": "string"}, "model": {"type": "string"}, "messages": {"type": "integer", "minimum": 0},
+          "readable": {"type": "boolean"}}}}}
+    },
+    "history.delete.params": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"conversation_id": {"type": "string"}, "all": {"const": true}},
+      "oneOf": [{"required": ["conversation_id"]}, {"required": ["all"]}]
+    },
+    "history.delete.result": {"type": "object", "required": ["deleted"], "properties": {"deleted": {"type": "integer", "minimum": 0}}},
+    "undo.list.params": {"type": "object", "required": ["scope"], "additionalProperties": false, "properties": {"scope": {"enum": ["user", "system"]}}},
+    "undo.list.result": {
+      "type": "object", "required": ["entries"],
+      "properties": {"entries": {"type": "array", "description": "newest first", "items": {"type": "object",
+        "required": ["id", "status", "at", "summary"],
+        "properties": {"id": {"type": "string"}, "status": {"type": "string"}, "at": {"type": "string"}, "summary": {"type": "string"}}}}}
+    },
+    "undo.apply.params": {
+      "type": "object", "required": ["scope"], "additionalProperties": false,
+      "properties": {"scope": {"enum": ["user", "system"]}, "id": {"type": "string", "description": "default: the latest change not undone yet"}}
+    },
+    "undo.apply.result": {"type": "object", "required": ["id", "summary"], "properties": {"id": {"type": "string"}, "summary": {"type": "string"}}},
+    "shutdown.params": {"$ref": "#/$defs/empty"},
+    "shutdown.result": {"$ref": "#/$defs/empty"},
+
+    "turn_ref": {
+      "type": "object", "required": ["turn_id", "session_id"],
+      "properties": {"turn_id": {"$ref": "#/$defs/short_id"}, "session_id": {"$ref": "#/$defs/short_id"}}
+    },
+    "turn.text.params": {"allOf": [{"$ref": "#/$defs/turn_ref"}, {"required": ["text"], "properties": {"text": {"type": "string"}}}]},
+    "turn.provider_switched.params": {"allOf": [{"$ref": "#/$defs/turn_ref"}, {"required": ["from", "to", "model", "reason"],
+      "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "model": {"type": "string"}, "reason": {"type": "string"}}}]},
+    "turn.tool_started.params": {"allOf": [{"$ref": "#/$defs/turn_ref"}, {"required": ["call_id", "name", "input", "decision"],
+      "properties": {"call_id": {"type": "string"}, "name": {"type": "string"}, "input": {},
+        "decision": {"enum": ["allowed", "denied", "refused", "invalid", "unknown"]}}}]},
+    "turn.tool_finished.params": {"allOf": [{"$ref": "#/$defs/turn_ref"}, {"required": ["call_id", "is_error", "content"],
+      "properties": {"call_id": {"type": "string"}, "is_error": {"type": "boolean"}, "content": {"type": "string", "maxLength": 4000}}}]},
+    "approval.requested.params": {
+      "type": "object", "required": ["approval_id", "turn_id", "session_id", "tool", "tier", "input", "reason", "timeout_s"],
+      "properties": {"approval_id": {"$ref": "#/$defs/short_id"}, "turn_id": {"$ref": "#/$defs/short_id"}, "session_id": {"$ref": "#/$defs/short_id"},
+        "tool": {"type": "string"}, "tier": {"enum": ["T1", "T2"]}, "input": {"type": "object"},
+        "reason": {"type": "string", "description": "why it is asked and, for T2, GuildaPrivSvc's plan: show it whole"},
+        "timeout_s": {"type": "number", "description": "after this the request counts as rejected"}}
+    },
+    "approval.closed.params": {
+      "type": "object", "required": ["approval_id", "outcome"],
+      "properties": {"approval_id": {"$ref": "#/$defs/short_id"}, "outcome": {"enum": ["approved", "rejected", "expired", "cancelled"]}}
+    },
+    "turn.completed.params": {"allOf": [{"$ref": "#/$defs/turn_ref"}, {
+      "required": ["stop_reason", "detail", "provider", "model", "usage", "cost", "conversation_id"],
+      "properties": {
+        "stop_reason": {"enum": ["end_turn", "tool_use", "max_tokens", "refusal", "error", "other"]},
+        "detail": {"type": "string"}, "provider": {"type": "string"}, "model": {"type": "string"},
+        "usage": {"type": "object", "required": ["input", "output", "cache_read", "cache_write"],
+          "properties": {"input": {"type": "integer"}, "output": {"type": "integer"}, "cache_read": {"type": "integer"}, "cache_write": {"type": "integer"}}},
+        "cost": {"type": "string"},
+        "conversation_id": {"oneOf": [{"$ref": "#/$defs/conversation_id"}, {"type": "null"}], "description": "set when the conversation was saved"}
+      }}]},
+    "turn.failed.params": {"allOf": [{"$ref": "#/$defs/turn_ref"}, {"required": ["code", "message"],
+      "properties": {"code": {"enum": ["cancelled", "provider", "internal"]}, "message": {"type": "string"}}}]}
+  }
+}

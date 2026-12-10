@@ -16,7 +16,7 @@ BeforeAll {
         'Set-VM'                      = 'VM, AutomaticCheckpointsEnabled, CheckpointType, AutomaticStopAction, Notes'
         'Remove-VM'                   = 'Name, [switch]$Force'
         'Stop-VM'                     = 'Name, [switch]$TurnOff, [switch]$Force'
-        'Set-VMProcessor'             = 'VM, Count'
+        'Set-VMProcessor'             = 'VM, Count, ExposeVirtualizationExtensions'
         'Set-VMMemory'                = 'VM, DynamicMemoryEnabled'
         'Set-VMKeyProtector'          = 'VM, [switch]$NewLocalKeyProtector'
         'Enable-VMTPM'                = 'VM'
@@ -32,8 +32,9 @@ BeforeAll {
         'Remove-VMCheckpoint'         = 'VMName, Name'
         'Get-VMHardDiskDrive'         = 'VMName'
     }
+    # Always define them, even where the Hyper-V module exists (e.g. CI runners): functions win
+    # over cmdlets in command lookup, so the module calls these untyped stubs, never the real cmdlets.
     foreach ($c in $HyperVStubs.Keys) {
-        if (Get-Command $c -ErrorAction SilentlyContinue) { continue }
         $params = ($HyperVStubs[$c] -split ',\s*' | ForEach-Object { if ($_ -like '`[*') { $_ } else { "`$$_" } }) -join ', '
         $body = "[CmdletBinding(SupportsShouldProcess)] param($params) "
         Set-Item -Path "function:global:$c" -Value ([scriptblock]::Create($body))
@@ -48,6 +49,8 @@ BeforeAll {
 }
 
 AfterAll {
+    # Do not leave the stubs shadowing the real Hyper-V cmdlets in the caller's session.
+    foreach ($c in $HyperVStubs.Keys) { Remove-Item -Path "function:global:$c" -ErrorAction SilentlyContinue }
     if (Test-Path $env:GUILDA_LOG_DIR) { Remove-Item $env:GUILDA_LOG_DIR -Recurse -Force }
     Remove-Item Env:GUILDA_LOG_DIR -ErrorAction SilentlyContinue
 }
@@ -81,6 +84,13 @@ Describe 'New-GuildaTestVM' {
             $AutomaticCheckpointsEnabled -eq $false -and $CheckpointType -eq 'Standard' -and $Notes -like "*$Marker*"
         }
         Should -Invoke -ModuleName GuildaTestVM Add-VMDvdDrive -Times 1 -ParameterFilter { $Path -eq (Resolve-Path $Iso).ProviderPath }
+    }
+
+    It 'exposes virtualization extensions only with -NestedVirtualization' {
+        New-GuildaTestVM -Name 'guilda-w0' -IsoPath $Iso -ExpectedSha256 $IsoHash -VmRoot $VmRoot 6>$null
+        Should -Invoke -ModuleName GuildaTestVM Set-VMProcessor -Times 0 -ParameterFilter { $ExposeVirtualizationExtensions }
+        New-GuildaTestVM -Name 'guilda-full' -IsoPath $Iso -ExpectedSha256 $IsoHash -VmRoot $VmRoot -NestedVirtualization 6>$null
+        Should -Invoke -ModuleName GuildaTestVM Set-VMProcessor -Times 1 -ParameterFilter { $ExposeVirtualizationExtensions -eq $true }
     }
 
     It 'refuses a wrong ISO hash before creating anything' {

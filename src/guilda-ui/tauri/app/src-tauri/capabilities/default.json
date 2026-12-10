@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The chat window: core events and window basics only. No file system, shell or opener access; files reach the daemon only through the app's own commands (ADR-0015).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

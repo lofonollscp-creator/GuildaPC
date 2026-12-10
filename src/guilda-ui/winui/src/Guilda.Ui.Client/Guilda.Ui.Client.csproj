@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything in the UI that is not drawing: the protocol client, the chat state, the shortcut parser
+       and the daemon restart policy. Platform-neutral, so it is tested on any OS (ADR-0014). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Guilda.Ui.Client</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Guilda.Ui.Client.Tests" />
+  </ItemGroup>
+</Project>

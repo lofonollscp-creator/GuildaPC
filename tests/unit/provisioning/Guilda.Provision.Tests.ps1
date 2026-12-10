@@ -107,6 +107,40 @@ Describe 'profile validation' {
         "@{ Includes = @('child'); Settings = @( $s ) }" | Set-Content (Join-Path $Root 'parent.psd1')
         { Get-GuildaProfile -Name parent -ProfilesRoot $Root } | Should -Throw '*Duplicate*'
     }
+
+    It 'collects legal notices from includes' {
+        "@{ LegalNotice = 'Child notice: only test what you own.'; Settings = @() }" | Set-Content (Join-Path $Root 'child.psd1')
+        "@{ Includes = @('child'); LegalNotice = 'Parent notice: read this first.'; Settings = @() }" | Set-Content (Join-Path $Root 'parent.psd1')
+        "@{ Settings = @() }" | Set-Content (Join-Path $Root 'plain.psd1')
+        (Get-GuildaProfile -Name parent -ProfilesRoot $Root).LegalNotices | Should -Be @('Child notice: only test what you own.', 'Parent notice: read this first.')
+        @((Get-GuildaProfile -Name plain -ProfilesRoot $Root).LegalNotices).Count | Should -Be 0
+    }
+
+    It 'rejects an empty or too short legal notice' {
+        "@{ LegalNotice = '   short  '; Settings = @() }" | Set-Content (Join-Path $Root 'p.psd1')
+        { Get-GuildaProfile -Name p -ProfilesRoot $Root } | Should -Throw '*LegalNotice*'
+    }
+}
+
+Describe 'pentest profile definition' {
+    It 'carries a bilingual legal notice and includes dev' {
+        $p = Get-GuildaProfile -Name pentest -ProfilesRoot $ProfilesRoot
+        @($p.LegalNotices).Count | Should -Be 1
+        $p.LegalNotices[0] | Should -Match 'LEGAL NOTICE'
+        $p.LegalNotices[0] | Should -Match 'AVISO LEGAL'
+        @($p.Settings | Where-Object Id -Like 'dev.*').Count | Should -BeGreaterThan 0
+    }
+    It 'is not part of full, which therefore has no legal notice' {
+        $full = Get-GuildaProfile -Name full -ProfilesRoot $ProfilesRoot
+        @($full.LegalNotices).Count | Should -Be 0
+        @($full.Settings | Where-Object Id -Like 'pentest.*').Count | Should -Be 0
+    }
+    It 'installs Kali in WSL and only winget packages on Windows, never a Defender change' {
+        $p = Get-GuildaProfile -Name pentest -ProfilesRoot $ProfilesRoot
+        $own = @($p.Settings | Where-Object Id -Like 'pentest.*')
+        ($own | Where-Object Type -EQ 'WslDistribution').Distribution | Should -Be 'kali-linux'
+        foreach ($s in $own) { $s.Type | Should -BeIn @('WslDistribution', 'WinGetPackage') -Because $s.Id }
+    }
 }
 
 Describe 'Invoke-GuildaProfile' {

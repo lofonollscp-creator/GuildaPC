@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything that decides what the service may do: protocol, validation, plans, undo, journal and
+       audit. Platform-neutral, so it is built and tested on any OS; Windows calls sit behind interfaces. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Guilda.PrivSvc.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Guilda.PrivSvc.Tests" />
+  </ItemGroup>
+</Project>

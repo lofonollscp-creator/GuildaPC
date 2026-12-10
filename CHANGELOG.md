@@ -1,0 +1,84 @@
+# Changelog
+
+All notable changes to GuildaOS (Windows 11 edition). The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Each release section is also the text of its GitHub release.
+
+## [Unreleased]
+
+### Added
+
+- The builder can put a GuildaOS release in the ISO (`-ReleaseBundlePath`, `-PythonInstallerPath`,
+  `-BundleComponent`). It checks the release, then installs Python and GuildaOS at the first sign-in,
+  before the profile ([ADR-0021](docs/decisions/0021-release-in-iso.md),
+  [guide](docs/user/en/final-iso.md)).
+- `builder/New-GuildaFinalIso.ps1`: the final ISO in one command. It downloads the release (or a
+  workflow run's artifact), checks its attestation, downloads PowerShell 7 and Python, and runs the builder.
+- A manual guide to test the ISO in VMware Workstation Pro ([guide](docs/user/en/vmware-vm.md), ADR-0006
+  amendment).
+- `New-GuildaTestVM -NestedVirtualization`, so the dev and full profiles' Hyper-V and WSL2 work in the
+  test VM.
+
+### Security
+
+- GitHub Actions are pinned by commit SHA. Dependabot updates actions, npm, Cargo and NuGet weekly, with
+  a 7-day cooldown ([ADR-0020](docs/decisions/0020-supply-chain.md)).
+- The runtime's Python dependencies are hash-locked for Windows
+  (`tools/release/wheelhouse/requirements.txt`). The release installs only binary wheels whose hashes are
+  in the lock.
+- NuGet dependencies, transitive ones included, are locked in `packages.lock.json` per project. CI and the
+  release restore in locked mode, for `win-x64` too.
+
+## [1.0.0-rc.1] - 2026-12-10
+
+First release candidate. It is a **layer over your own official Windows 11**; it contains no Windows
+image or binary. Test it in a VM first.
+
+### Added
+
+- **Provisioning (W1–W2).** `Invoke-GuildaProvision.ps1` with the `base`, `essentials`, `web`, `office`,
+  `dev`, `full` and `pentest` profiles. Runs are idempotent, previewed with `-WhatIf`, journalled and
+  undone with `-Undo`. Software comes from winget with pinned ids.
+- **ISO builder (W3).** `builder/New-GuildaIso.ps1` applies the layer to **your** official ISO, checked
+  against its published hash. Updates are hash- and signature-checked, the Secure Boot boot manager is
+  left untouched, and the ISO is never distributed.
+- **The assistant (W4).** `guilda-core` and the `guilda` command, with Claude, OpenAI, Mistral, Gemini,
+  OpenRouter, Ollama and OpenAI-compatible providers. Keys go to Credential Manager. Tools have risk
+  tiers, and changes can be undone.
+- **GuildaPrivSvc (W5).** A privileged service with a typed API, two approvals, a restore point and a
+  hash-chained audit log. Every change is undoable.
+- **User interface (W6, W6b).** The tray and Ctrl+Alt+Space, a WinUI 3 chat window, a Tauri chat window,
+  the GuildaAI PowerShell module (Ctrl+G), and attachments.
+- **Claude Code (W7).** `guilda-mcp`, a system `CLAUDE.md` and skills.
+- **Pentest (W8).** The `pentest` profile with a legal notice, a `tools.toml` installer, an isolated
+  Hyper-V lab and `guilda scope`.
+- **Self-modification (W9).** Local packages in a git repository the assistant edits through typed tools,
+  an overlay that updates never overwrite, and local ISO rebuilds by GuildaPrivSvc.
+- **Release (W10).**
+  - One version for every component (`VERSION`).
+  - A release bundle with `manifest.json`, SHA-256 checksums, an SBOM and GitHub build attestations.
+  - The `Install-GuildaOS.ps1` installer.
+  - `guilda update`, which uses GitHub Releases as its feed.
+  - Install and release guides (es/en), a developer guide with "add a provider / a tool / a profile",
+    a test report and `ROADMAP.md`.
+
+### Security
+
+- Defender, the firewall, UAC, SmartScreen, BitLocker, Secure Boot, VBS/HVCI, boot, SAM/LSA, disks and
+  credentials are never changed by automation.
+- Updates are verified twice: by `guilda update` (https to GitHub hosts only, `SHA256SUMS`, optional
+  attestation), then by the elevated updater on its own admin-only copy. The installer refuses
+  downgrades, and once a signed release is installed, unsigned releases or another publisher.
+- See [`docs/security/threat-model.md`](docs/security/threat-model.md).
+
+### Known limitations
+
+- **Binaries are not code-signed yet.** The release workflow signs with Microsoft Artifact Signing once
+  an account is validated. Until then, check the SHA-256 and the build attestation
+  ([ADR-0019](docs/decisions/0019-release.md)). SmartScreen will warn.
+- **The Explorer menu is not in the bundle.** It needs a signed package; a VM-only test certificate
+  script remains.
+- **Most features still wait for their VM checks.** See `docs/verification/`.
+
+[Unreleased]: https://github.com/lofonollscp-creator/GuildaPC/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.1

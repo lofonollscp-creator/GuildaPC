@@ -6,7 +6,9 @@
 # journal before changing anything. Every run can be undone from its journal (except settings
 # that are irreversible by nature, e.g. removing an Appx package, which are reported as such).
 #
-# Setting types: Registry, AppxPackage, OptionalFeature, File, LanguagePack.
+# Setting types: Registry, AppxPackage, OptionalFeature, File, LanguagePack (W1) and
+# WinGetPackage, OfficeC2R, WslDistribution (W2, ADR-0010). Any setting can be Optional = $true:
+# it is skipped unless selected with -IncludeOptional.
 # Registry settings with Hive = 'User' are applied to the current user and to the Default user
 # profile hive (C:\Users\Default\NTUSER.DAT), so that new accounts inherit them.
 
@@ -19,7 +21,13 @@ Import-Module (Join-Path $PSScriptRoot '../../../tools/common/Guilda.Common.psm1
 $script:Component = 'provision'
 $script:DefaultHiveMount = 'GuildaDefaultUser'
 $script:IdPattern = '^[a-z0-9][a-z0-9.-]{1,79}$'
-$script:SupportedTypes = 'Registry', 'AppxPackage', 'OptionalFeature', 'File', 'LanguagePack'
+$script:SupportedTypes = 'Registry', 'AppxPackage', 'OptionalFeature', 'File', 'LanguagePack', 'WinGetPackage', 'OfficeC2R', 'WslDistribution', 'PowerShellModule'
+$script:OfficeProducts = 'O365ProPlusRetail', 'O365BusinessRetail', 'O365HomePremRetail'
+$script:OfficeChannels = 'Current', 'MonthlyEnterprise', 'SemiAnnual'
+$script:OfficeApps = 'Access', 'Bing', 'Excel', 'Groove', 'Lync', 'OneDrive', 'OneNote', 'Outlook', 'OutlookForWindows', 'PowerPoint', 'Publisher', 'Teams', 'Word'
+# Office Deployment Tool bootstrapper: Microsoft's stable CDN URL; the file must carry a valid
+# Microsoft Authenticode signature before it runs (no hash pin: Microsoft replaces it in place).
+$script:OfficeSetupUrl = 'https://officecdn.microsoft.com/pr/wsus/setup.exe'
 $script:SupportedKinds = 'DWord', 'QWord', 'String', 'ExpandString'
 $script:Editions = 'Home', 'Pro', 'Enterprise', 'Education'
 
@@ -226,6 +234,159 @@ public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, stri
     $null = [GuildaOS.NativeMethods]::SystemParametersInfo(0x14, 0, $Path, 0x3)
 }
 
+# ---- WinGet (Microsoft.WinGet.Client module: typed results instead of parsing winget.exe text) ----
+
+function Get-GuildaWinGetPackageState {
+    <# Returns @{ Installed = [bool]; Version = [string] } for an exact package Id from a source. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$PackageId, [Parameter(Mandatory)][string]$Source)
+    $pkg = Get-WinGetPackage -Id $PackageId -MatchOption Equals -Source $Source -ErrorAction SilentlyContinue |
+        Where-Object { $_.Id -eq $PackageId } | Select-Object -First 1
+    if (-not $pkg) { return [pscustomobject]@{ Installed = $false; Version = $null } }
+    [pscustomobject]@{ Installed = $true; Version = [string]$pkg.InstalledVersion }
+}
+
+function ConvertTo-GuildaWinGetScope {
+    param([string]$Scope)
+    switch ($Scope) { 'Machine' { 'System' } 'User' { 'User' } default { $null } }
+}
+
+function Install-GuildaWinGetPackage {
+    <# Installs one package silently. Throws with winget's status when the install fails. #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$PackageId, [Parameter(Mandatory)][string]$Source,
+        [string]$Scope = 'Machine', [string]$Version, [string]$Custom)
+    if (-not $PSCmdlet.ShouldProcess("$Source/$PackageId", 'winget install')) { return }
+    $p = @{ Id = $PackageId; MatchOption = 'Equals'; Source = $Source; Mode = 'Silent' }
+    $s = ConvertTo-GuildaWinGetScope -Scope $Scope
+    if ($s) { $p.Scope = $s }
+    if ($Version) { $p.Version = $Version }
+    if ($Custom) { $p.Custom = $Custom }
+    $r = Install-WinGetPackage @p
+    if ("$($r.Status)" -ne 'Ok') { throw "winget install $PackageId failed: status $($r.Status), code $($r.InstallerErrorCode) $($r.ExtendedErrorCode)" }
+    [bool]$r.RebootRequired
+}
+
+function Uninstall-GuildaWinGetPackage {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$PackageId, [Parameter(Mandatory)][string]$Source)
+    if (-not $PSCmdlet.ShouldProcess("$Source/$PackageId", 'winget uninstall')) { return }
+    $r = Uninstall-WinGetPackage -Id $PackageId -MatchOption Equals -Source $Source -Mode Silent
+    if ("$($r.Status)" -ne 'Ok') { throw "winget uninstall $PackageId failed: status $($r.Status), code $($r.UninstallerErrorCode) $($r.ExtendedErrorCode)" }
+}
+
+# ---- Microsoft 365 Apps (Click-to-Run through the Office Deployment Tool) ----------------------
+
+function Get-GuildaOfficeState {
+    <# Returns @{ ProductIds = [string[]]; Version; Channel } from the Click-to-Run configuration key. #>
+    [CmdletBinding()]
+    param()
+    $path = 'SOFTWARE\Microsoft\Office\ClickToRun\Configuration'
+    $ids = Get-GuildaRegistryValue -Root HKLM -Path $path -Name 'ProductReleaseIds'
+    $ver = Get-GuildaRegistryValue -Root HKLM -Path $path -Name 'VersionToReport'
+    $cdn = Get-GuildaRegistryValue -Root HKLM -Path $path -Name 'CDNBaseUrl'
+    [pscustomobject]@{
+        ProductIds = [string[]]@(if ($ids.Exists) { "$($ids.Value)" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
+        Version    = if ($ver.Exists) { [string]$ver.Value } else { $null }
+        Channel    = if ($cdn.Exists) { [string]$cdn.Value } else { $null }
+    }
+}
+
+function Get-GuildaOfficeConfigurationXml {
+    <#
+    .SYNOPSIS
+        Builds an Office Deployment Tool configuration XML (install or removal) from validated values.
+    .DESCRIPTION
+        Install: 64-bit, the given channel, languages (the first one is the primary language),
+        excluded apps, updates from the Office CDN, silent display, previous MSI Office removed.
+        No product key and no activation settings: the user signs in with their own licence.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][ValidateScript({ $_ -in $script:OfficeProducts })][string]$ProductId,
+        [Parameter(Mandatory)][string[]]$Languages,
+        [ValidateScript({ $_ -in $script:OfficeChannels })][string]$Channel = 'Current',
+        [string[]]$ExcludeApps = @(),
+        [switch]$Remove
+    )
+    $esc = { param($v) [Security.SecurityElement]::Escape([string]$v) }
+    $sb = [Text.StringBuilder]::new()
+    $null = $sb.AppendLine('<Configuration>')
+    if ($Remove) {
+        $null = $sb.AppendLine('  <Remove>')
+        $null = $sb.AppendLine("    <Product ID=`"$(& $esc $ProductId)`">")
+        foreach ($l in $Languages) { $null = $sb.AppendLine("      <Language ID=`"$(& $esc $l)`" />") }
+        $null = $sb.AppendLine('    </Product>')
+        $null = $sb.AppendLine('  </Remove>')
+    } else {
+        $null = $sb.AppendLine("  <Add OfficeClientEdition=`"64`" Channel=`"$(& $esc $Channel)`">")
+        $null = $sb.AppendLine("    <Product ID=`"$(& $esc $ProductId)`">")
+        foreach ($l in $Languages) { $null = $sb.AppendLine("      <Language ID=`"$(& $esc $l)`" />") }
+        foreach ($a in $ExcludeApps) { $null = $sb.AppendLine("      <ExcludeApp ID=`"$(& $esc $a)`" />") }
+        $null = $sb.AppendLine('    </Product>')
+        $null = $sb.AppendLine('  </Add>')
+        $null = $sb.AppendLine("  <Updates Enabled=`"TRUE`" Channel=`"$(& $esc $Channel)`" />")
+        $null = $sb.AppendLine('  <RemoveMSI />')
+        $null = $sb.AppendLine('  <Property Name="FORCEAPPSHUTDOWN" Value="FALSE" />')
+    }
+    $null = $sb.AppendLine('  <Display Level="None" AcceptEULA="TRUE" />')
+    $null = $sb.Append('</Configuration>')
+    $sb.ToString()
+}
+
+function Get-GuildaOfficeSetup {
+    <# Downloads the ODT bootstrapper to <Directory>\setup.exe and checks its Microsoft signature. #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Directory)
+    $exe = Join-Path $Directory 'setup.exe'
+    if (-not $PSCmdlet.ShouldProcess($exe, "Download $script:OfficeSetupUrl")) { return $exe }
+    if (-not (Test-Path -LiteralPath $Directory)) { $null = New-Item -ItemType Directory -Path $Directory -Force }
+    Invoke-WebRequest -Uri $script:OfficeSetupUrl -OutFile $exe -UseBasicParsing
+    $sig = Get-AuthenticodeSignature -LiteralPath $exe
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+        Remove-Item -LiteralPath $exe -Force
+        throw "Office setup.exe signature check failed ($($sig.Status), $($sig.SignerCertificate.Subject))."
+    }
+    $exe
+}
+
+function Invoke-GuildaOfficeSetup {
+    <# Runs setup.exe /configure <xml> and waits. Exit code 0 means success. #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$SetupPath, [Parameter(Mandatory)][string]$ConfigurationPath)
+    if (-not $PSCmdlet.ShouldProcess($ConfigurationPath, 'Office setup /configure')) { return }
+    $p = Start-Process -FilePath $SetupPath -ArgumentList '/configure', "`"$ConfigurationPath`"" -Wait -PassThru -WindowStyle Hidden
+    if ($p.ExitCode -ne 0) { throw "Office setup exited with code $($p.ExitCode) (logs: %TEMP%\<computer>-*.log)." }
+}
+
+# ---- WSL distributions ------------------------------------------------------------------------
+
+function Get-GuildaWslDistribution {
+    <# Returns the names of the registered WSL distributions (empty when WSL is not installed). #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+    $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
+    if (-not $wsl) { return @() }
+    $old = $env:WSL_UTF8
+    try {
+        $env:WSL_UTF8 = '1'   # otherwise wsl.exe prints UTF-16
+        $out = & $wsl.Source --list --quiet 2>$null
+        if ($LASTEXITCODE -ne 0) { return @() }
+        @($out | ForEach-Object { "$_".Trim([char]0, ' ', "`r") } | Where-Object { $_ })
+    } finally { $env:WSL_UTF8 = $old }
+}
+
+function Install-GuildaWslDistribution {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$Distribution)
+    if (-not $PSCmdlet.ShouldProcess($Distribution, 'wsl --install --no-launch')) { return }
+    $out = & wsl.exe --install --distribution $Distribution --no-launch 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "wsl --install $Distribution failed ($LASTEXITCODE): $out" }
+}
+
 # =================================================================================================
 # Profiles
 # =================================================================================================
@@ -285,7 +446,33 @@ function Test-GuildaSettingDefinition {
             if ($Setting.Source -match '\.\.' -or [IO.Path]::IsPathRooted($Setting.Source)) { throw "${Source}/${id}: Source must be relative to the provisioning root, without '..'." }
             if ($Setting.Destination -notmatch '^\{GuildaData\}[\\/]') { throw "${Source}/${id}: Destination must be under {GuildaData}." }
         }
+        'WinGetPackage' {
+            & $require 'PackageId'
+            if ($Setting.PackageId -notmatch '^[A-Za-z0-9][A-Za-z0-9.+_-]{1,127}$') { throw "${Source}/${id}: invalid PackageId '$($Setting.PackageId)'." }
+            if ($Setting['Source'] -and $Setting.Source -notin 'winget', 'msstore') { throw "${Source}/${id}: Source must be winget or msstore." }
+            if ($Setting['Scope'] -and $Setting.Scope -notin 'Machine', 'User', 'Any') { throw "${Source}/${id}: Scope must be Machine, User or Any." }
+            if ($Setting['Version'] -and $Setting.Version -notmatch '^[0-9A-Za-z][0-9A-Za-z.+_-]*$') { throw "${Source}/${id}: invalid Version." }
+            # Custom installer arguments are passed as one argument to winget (no shell), but keep them boring.
+            if ($Setting['Custom'] -and $Setting.Custom -notmatch '^[A-Za-z0-9 =/_.:,-]+$') { throw "${Source}/${id}: Custom contains unsupported characters." }
+        }
+        'OfficeC2R' {
+            & $require 'ProductId', 'Languages'
+            if ($Setting.ProductId -notin $script:OfficeProducts) { throw "${Source}/${id}: ProductId must be one of $($script:OfficeProducts -join ', ')." }
+            if ($Setting['Channel'] -and $Setting.Channel -notin $script:OfficeChannels) { throw "${Source}/${id}: Channel must be one of $($script:OfficeChannels -join ', ')." }
+            foreach ($l in @($Setting.Languages)) { if ($l -cnotmatch '^([a-z]{2,3}-[a-z]{2,4}|MatchOS)$') { throw "${Source}/${id}: invalid Office language '$l' (use lowercase, e.g. es-es)." } }
+            foreach ($a in @($Setting['ExcludeApps'] | Where-Object { $_ })) { if ($a -notin $script:OfficeApps) { throw "${Source}/${id}: unknown ExcludeApp '$a'." } }
+        }
+        'WslDistribution' {
+            & $require 'Distribution'
+            if ($Setting.Distribution -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$') { throw "${Source}/${id}: invalid Distribution name." }
+        }
+        'PowerShellModule' {
+            # Added by Get-GuildaLocalPackage for a local package's module (W9); installed for all users.
+            & $require 'Name', 'SourceRoot'
+            if ($Setting.Name -cnotmatch '^Guilda\.Local\.[A-Z][A-Za-z0-9]{1,39}$') { throw "${Source}/${id}: only local package modules (Guilda.Local.*) are installed this way." }
+        }
     }
+    if ($Setting.ContainsKey('Optional') -and $Setting.Optional -isnot [bool]) { throw "${Source}/${id}: Optional must be `$true or `$false." }
 }
 
 function Get-GuildaProfile {
@@ -307,9 +494,16 @@ function Get-GuildaProfile {
     $data = Import-PowerShellDataFile -LiteralPath $file
 
     $settings = [System.Collections.Generic.List[hashtable]]::new()
+    $notices = [System.Collections.Generic.List[string]]::new()
     foreach ($inc in @($data['Includes'] | Where-Object { $_ })) {
         $child = Get-GuildaProfile -Name $inc -ProfilesRoot $ProfilesRoot -Chain ($Chain + $Name)
         foreach ($s in $child.Settings) { $settings.Add($s) }
+        foreach ($n in $child.LegalNotices) { if ($n -notin $notices) { $notices.Add($n) } }
+    }
+    # A notice the user must accept before the profile is applied (W8: the pentest profile, spec 7.6).
+    if ($data.ContainsKey('LegalNotice')) {
+        if ($data.LegalNotice -isnot [string] -or $data.LegalNotice.Trim().Length -lt 20) { throw "Profile '$Name': LegalNotice must be a non-empty text." }
+        if ($data.LegalNotice -notin $notices) { $notices.Add($data.LegalNotice) }
     }
     foreach ($s in @($data['Settings'])) {
         Test-GuildaSettingDefinition -Setting $s -Source $Name
@@ -318,7 +512,7 @@ function Get-GuildaProfile {
     $dupes = $settings | Group-Object { $_.Id } | Where-Object Count -GT 1
     if ($dupes) { throw "Duplicate setting Id(s) in profile '$Name': $(($dupes.Name) -join ', ')" }
 
-    @{ Name = $Name; Description = $data['Description']; Version = $data['Version']; Settings = @($settings) }
+    @{ Name = $Name; Description = $data['Description']; Version = $data['Version']; Settings = @($settings); LegalNotices = @($notices) }
 }
 
 # =================================================================================================
@@ -356,6 +550,10 @@ function Get-GuildaSettingTarget {
         'OptionalFeature' { return , @{ Label = "feature:$($Setting.FeatureName)" } }
         'File' { return , @{ Label = "file:$($Setting.Destination)" } }
         'LanguagePack' { return , @{ Label = "language:$($Setting.Language)" } }
+        'WinGetPackage' { return , @{ Label = "winget:$($Setting.PackageId)" } }
+        'OfficeC2R' { return , @{ Label = "office:$($Setting.ProductId)" } }
+        'WslDistribution' { return , @{ Label = "wsl:$($Setting.Distribution)" } }
+        'PowerShellModule' { return , @{ Label = "module:$($Setting.Name)" } }
     }
 }
 
@@ -418,7 +616,8 @@ function Invoke-GuildaSettingTarget {
             $result.Action = 'Changed'; $result.Message = 'Downloaded from Windows Update; change the display language in Settings > Time & language.'
         }
         'File' {
-            $src = Join-Path $ProvisioningRoot $Setting.Source
+            # Local packages (W9) keep their files next to package.psd1.
+            $src = Join-Path ($Setting['SourceRoot'] ?? $ProvisioningRoot) $Setting.Source
             if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "Source file not found: $src" }
             $dst = Expand-GuildaToken -Value $Setting.Destination -Tokens $Tokens
             $srcHash = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash
@@ -438,6 +637,78 @@ function Invoke-GuildaSettingTarget {
             if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
             Copy-Item -LiteralPath $src -Destination $dst -Force
             $result.Action = 'Changed'
+        }
+        'WinGetPackage' {
+            # Present-only: an installed package is left alone (any version); upgrades are winget's job.
+            $source = if ($Setting['Source']) { $Setting.Source } else { 'winget' }
+            $scope = if ($Setting['Scope']) { $Setting.Scope } else { 'Machine' }
+            $state = Get-GuildaWinGetPackageState -PackageId $Setting.PackageId -Source $source
+            $result.Before = @{ Installed = $state.Installed; Version = $state.Version }
+            $result.After = @{ Installed = $true; Version = $Setting['Version'] }
+            $result.Name = $Setting.PackageId; $result.Source = $source
+            if ($state.Installed) { return $result }
+            if (-not $Apply) { $result.Action = 'WouldChange'; return $result }
+            $reboot = Install-GuildaWinGetPackage -PackageId $Setting.PackageId -Source $source -Scope $scope -Version $Setting['Version'] -Custom $Setting['Custom'] -Confirm:$false
+            $result.Action = 'Changed'
+            if ($reboot) { $result.Message = 'Restart required to finish the installation.' }
+        }
+        'OfficeC2R' {
+            $languages = @($Setting.Languages)
+            $state = Get-GuildaOfficeState
+            $result.Before = @{ Installed = ($Setting.ProductId -in $state.ProductIds); ProductIds = @($state.ProductIds); Version = $state.Version }
+            $result.After = @{ Installed = $true }
+            $dir = Join-Path $Tokens.GuildaData 'office'
+            $result.Name = $Setting.ProductId; $result.Languages = $languages; $result.Directory = $dir
+            if ($Setting.ProductId -in $state.ProductIds) { return $result }
+            if (-not $Apply) { $result.Action = 'WouldChange'; return $result }
+            if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
+            $channel = if ($Setting['Channel']) { $Setting.Channel } else { 'Current' }
+            $xml = Get-GuildaOfficeConfigurationXml -ProductId $Setting.ProductId -Languages $languages -Channel $channel -ExcludeApps @($Setting['ExcludeApps'] | Where-Object { $_ })
+            $config = Join-Path $dir 'configuration.xml'
+            Set-Content -LiteralPath $config -Value $xml -Encoding utf8
+            $setup = Get-GuildaOfficeSetup -Directory $dir -Confirm:$false
+            Invoke-GuildaOfficeSetup -SetupPath $setup -ConfigurationPath $config -Confirm:$false
+            $after = Get-GuildaOfficeState
+            if ($Setting.ProductId -notin $after.ProductIds) { throw "Office setup finished but $($Setting.ProductId) is not registered in Click-to-Run." }
+            $result.Action = 'Changed'
+            $result.Message = 'Open Word and sign in with your Microsoft 365 work or school account to activate it.'
+        }
+        'WslDistribution' {
+            $present = $Setting.Distribution -in @(Get-GuildaWslDistribution)
+            $result.Before = @{ Installed = $present }; $result.After = @{ Installed = $true }; $result.Name = $Setting.Distribution
+            $result.Reversible = $false
+            if ($present) { return $result }
+            if (-not $Apply) { $result.Action = 'WouldChange'; return $result }
+            Install-GuildaWslDistribution -Distribution $Setting.Distribution -Confirm:$false
+            $result.Action = 'Changed'
+            $result.Message = "Open '$($Setting.Distribution)' once from Start to create your Linux user. A restart may be needed first if WSL was just installed."
+        }
+        'PowerShellModule' {
+            # Both names are compared, so a manifest removed from the package is removed here too.
+            $files = @("$($Setting.Name).psm1", "$($Setting.Name).psd1")
+            $dst = Join-Path $Tokens.ModulesRoot $Setting.Name
+            $hashOf = { param($dir) ($files | ForEach-Object { $f = Join-Path $dir $_; if (Test-Path -LiteralPath $f) { "$_=" + (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash } else { "$_=-" } }) -join ';' }
+            $exists = Test-Path -LiteralPath $dst -PathType Container
+            $want = & $hashOf $Setting.SourceRoot
+            $have = if ($exists) { & $hashOf $dst } else { $null }
+            $result.Before = @{ Exists = $exists; Hash = $have; Backup = $null }
+            $result.After = @{ Exists = $true; Hash = $want }
+            $result.Destination = $dst
+            if ($have -eq $want) { return $result }
+            if (-not $Apply) { $result.Action = 'WouldChange'; return $result }
+            if ($exists -and $BackupDir) {
+                $backup = Join-Path $BackupDir "module-$($Setting.Name)"
+                Copy-Item -LiteralPath $dst -Destination $backup -Recurse -Force
+                $result.Before.Backup = $backup
+            }
+            if ($exists) { Remove-Item -LiteralPath $dst -Recurse -Force }
+            $null = New-Item -ItemType Directory -Path $dst -Force
+            foreach ($f in $files) {
+                $from = Join-Path $Setting.SourceRoot $f
+                if (Test-Path -LiteralPath $from -PathType Leaf) { Copy-Item -LiteralPath $from -Destination (Join-Path $dst $f) -Force }
+            }
+            $result.Action = 'Changed'
+            $result.Message = "Import-Module $($Setting.Name) in a new PowerShell 7 window."
         }
     }
     $result
@@ -461,12 +732,16 @@ function Invoke-GuildaProfile {
         [Parameter(Mandatory)][string]$StateRoot,
         [Parameter(Mandatory)][string]$ProvisioningRoot,
         [Parameter(Mandatory)][string]$GuildaData,
+        # Where local package modules are installed for all users (W9).
+        [string]$ModulesRoot = (Join-Path ($env:ProgramFiles ?? '/opt') 'PowerShell/Modules'),
         [string]$Edition = (Get-GuildaWindowsEdition),
+        # Ids of Optional settings to include; '*' includes all of them.
+        [string[]]$IncludeOptional = @(),
         [string]$RunId = ((Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
     )
 
     $apply = $Mode -eq 'Apply'
-    $tokens = @{ GuildaData = $GuildaData; ProvisioningRoot = $ProvisioningRoot }
+    $tokens = @{ GuildaData = $GuildaData; ProvisioningRoot = $ProvisioningRoot; ModulesRoot = $ModulesRoot }
     $runDir = Join-Path $StateRoot "runs/$RunId"
     $backupDir = $null
     if ($apply) {
@@ -482,6 +757,10 @@ function Invoke-GuildaProfile {
         foreach ($setting in $Definition.Settings) {
             if ($setting.ContainsKey('Editions') -and $Edition -notin @($setting.Editions)) {
                 $results.Add([pscustomobject]@{ Id = $setting.Id; Type = $setting.Type; Target = '-'; Action = 'Skipped'; Before = $null; After = $null; Reversible = $true; Message = "Not supported on $Edition (only $(@($setting.Editions) -join ', '))." })
+                continue
+            }
+            if ($setting.ContainsKey('Optional') -and $setting.Optional -and '*' -notin $IncludeOptional -and $setting.Id -notin $IncludeOptional) {
+                $results.Add([pscustomobject]@{ Id = $setting.Id; Type = $setting.Type; Target = '-'; Action = 'Skipped'; Before = $null; After = $null; Reversible = $true; Message = "Optional: add it with -IncludeOptional $($setting.Id)." })
                 continue
             }
             foreach ($target in Get-GuildaSettingTarget -Setting $setting -UserTargets $UserTargets) {
@@ -510,6 +789,45 @@ function Invoke-GuildaProfile {
         }
     }
     @($results)
+}
+
+function Export-GuildaWinGetConfiguration {
+    <#
+    .SYNOPSIS
+        Renders the WinGetPackage settings of a resolved profile as a WinGet Configuration document
+        (DSC v3 layout, Microsoft.WinGet/Package resources).
+    .DESCRIPTION
+        For interoperability only (ADR-0010): `winget configure` can apply it on a machine without
+        GuildaOS, but it has no journal and cannot be undone with -Undo. Optional packages are
+        included only when selected, like in Invoke-GuildaProfile.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][hashtable]$Definition, [string[]]$IncludeOptional = @())
+    $q = { param($v) "'" + ([string]$v).Replace("'", "''") + "'" }
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add('# yaml-language-server: $schema=https://aka.ms/dsc/schemas/v3/bundled/config/document.vscode.json')
+    $lines.Add("# Generated by GuildaOS from profile '$($Definition.Name)' v$($Definition.Version). Do not edit by hand.")
+    $lines.Add('$schema: https://aka.ms/dsc/schemas/v3/bundled/config/document.json')
+    $lines.Add('metadata:')
+    $lines.Add('  winget:')
+    $lines.Add('    processor: dscv3')
+    $lines.Add('resources:')
+    $count = 0
+    foreach ($s in $Definition.Settings | Where-Object { $_.Type -eq 'WinGetPackage' }) {
+        if ($s.ContainsKey('Optional') -and $s.Optional -and '*' -notin $IncludeOptional -and $s.Id -notin $IncludeOptional) { continue }
+        $count++
+        $lines.Add("  - name: $(& $q $s.Id)")
+        $lines.Add('    type: Microsoft.WinGet/Package')
+        $lines.Add('    properties:')
+        $lines.Add("      id: $(& $q $s.PackageId)")
+        $lines.Add("      source: $(& $q ($(if ($s['Source']) { $s.Source } else { 'winget' })))")
+        $lines.Add("      installMode: 'silent'")
+        $lines.Add('      acceptAgreements: true')
+        if ($s['Version']) { $lines.Add("      version: $(& $q $s.Version)") }
+    }
+    if ($count -eq 0) { $lines[$lines.Count - 1] = 'resources: []' }
+    ($lines -join "`n") + "`n"
 }
 
 function Get-GuildaProvisionRun {
@@ -568,6 +886,23 @@ function Undo-GuildaProvisionRun {
                     }
                     'LanguagePack' { if (-not $e.Before.Installed) { Set-GuildaLanguagePack -Language $e.Name -State Absent -Confirm:$false } }
                     'AppxPackage' { $r.Action = 'Irreversible'; $r.Message = "Reinstall '$($e.Name)' from the Microsoft Store if you want it back." }
+                    'WinGetPackage' { if (-not $e.Before.Installed) { Uninstall-GuildaWinGetPackage -PackageId $e.Name -Source $e.Source -Confirm:$false } }
+                    'OfficeC2R' {
+                        if (-not $e.Before.Installed) {
+                            $dir = $e.Directory
+                            if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
+                            $config = Join-Path $dir 'remove.xml'
+                            Set-Content -LiteralPath $config -Value (Get-GuildaOfficeConfigurationXml -ProductId $e.Name -Languages @($e.Languages) -Remove) -Encoding utf8
+                            $setup = Join-Path $dir 'setup.exe'
+                            if (-not (Test-Path -LiteralPath $setup)) { $setup = Get-GuildaOfficeSetup -Directory $dir -Confirm:$false }
+                            Invoke-GuildaOfficeSetup -SetupPath $setup -ConfigurationPath $config -Confirm:$false
+                        }
+                    }
+                    'PowerShellModule' {
+                        if (Test-Path -LiteralPath $e.Destination) { Remove-Item -LiteralPath $e.Destination -Recurse -Force }
+                        if ($e.Before.Exists -and $e.Before.Backup) { Copy-Item -LiteralPath $e.Before.Backup -Destination $e.Destination -Recurse -Force }
+                    }
+                    'WslDistribution' { $r.Action = 'Irreversible'; $r.Message = "Not removed automatically, it would delete its files. To remove it: wsl --unregister $($e.Name)" }
                 }
             } catch { $r.Action = 'Failed'; $r.Message = $_.Exception.Message }
             $results.Add([pscustomobject]$r)
@@ -583,4 +918,4 @@ function Undo-GuildaProvisionRun {
 
 Export-ModuleMember -Function Get-GuildaWindowsEdition, ConvertTo-GuildaEditionFamily, Get-GuildaProfile,
     Test-GuildaSettingDefinition, Invoke-GuildaProfile, Get-GuildaProvisionRun, Undo-GuildaProvisionRun,
-    New-GuildaRestorePoint, Update-GuildaDesktopWallpaper
+    New-GuildaRestorePoint, Update-GuildaDesktopWallpaper, Get-GuildaOfficeConfigurationXml, Export-GuildaWinGetConfiguration

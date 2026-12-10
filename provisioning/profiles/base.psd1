@@ -190,7 +190,7 @@
         @{ Id = 'debloat.clipchamp'; Type = 'AppxPackage'; Name = 'Clipchamp.Clipchamp'; Description = 'Remove Clipchamp.'; Explain = 'Quita Clipchamp.'; Linux = 'apt remove.' }
         @{ Id = 'debloat.teams-consumer'; Type = 'AppxPackage'; Name = 'MSTeams'; Description = 'Remove Teams (consumer).'; Explain = 'Quita Teams personal.'; Linux = 'apt remove.' }
         @{ Id = 'debloat.feedback-hub'; Type = 'AppxPackage'; Name = 'Microsoft.WindowsFeedbackHub'; Description = 'Remove Feedback Hub.'; Explain = 'Quita el Centro de comentarios.'; Linux = 'apt remove.' }
-        @{ Id = 'debloat.office-hub'; Type = 'AppxPackage'; Name = 'Microsoft.MicrosoftOfficeHub'; Description = 'Remove the Microsoft 365 promotional app.'; Explain = 'Quita la app promocional de Microsoft 365 (LibreOffice llega en W2).'; Linux = 'apt remove.' }
+        @{ Id = 'debloat.office-hub'; Type = 'AppxPackage'; Name = 'Microsoft.MicrosoftOfficeHub'; Description = 'Remove the Microsoft 365 promotional app.'; Explain = 'Quita la app promocional de Microsoft 365; las apps de verdad las instala el perfil office (W2).'; Linux = 'apt remove.' }
 
         # ---------------------------------------------------------------- Explorer & theme ----
         @{

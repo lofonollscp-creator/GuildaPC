@@ -14,11 +14,33 @@ jobs:
     name: lint + tests (Linux)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - name: Install shellcheck and ruff
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/guilda-ui/tauri/app/package-lock.json
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/guilda-ui/tauri/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('src/guilda-ui/tauri/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Install shellcheck, the Tauri build dependencies and the Python packages
         run: |
-          sudo apt-get update && sudo apt-get install -y shellcheck
-          pipx install ruff
+          sudo apt-get update
+          sudo apt-get install -y shellcheck libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev
+          python -m pip install -e "src/guilda-core[dev]" -e src/guilda-cli -e src/guilda-mcp
       - name: Install PowerShell modules
         shell: pwsh
         run: |
@@ -27,7 +49,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: ./build.ps1 -Task All -CI
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: test-results-linux
@@ -37,7 +59,30 @@ jobs:
     name: tests (Windows)
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/guilda-ui/tauri/app/package-lock.json
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/guilda-ui/tauri/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('src/guilda-ui/tauri/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Install the Python packages
+        run: python -m pip install -e "src/guilda-core[dev]" -e src/guilda-cli -e src/guilda-mcp
       - name: Install PowerShell modules
         shell: pwsh
         run: |
@@ -46,7 +91,15 @@ jobs:
       - name: Test
         shell: pwsh
         run: ./build.ps1 -Task Test -CI
-      - uses: actions/upload-artifact@v4
+      - name: Show the XAML compiler's own report
+        # When XamlCompiler.exe cannot load its message resources MSBuild shows only WMC9999; output.json
+        # still holds the real error and the file and line it is about.
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem src/guilda-ui/winui/src/Guilda.Ui.Shell/obj -Recurse -Filter output.json -ErrorAction SilentlyContinue |
+            ForEach-Object { "== $($_.FullName)"; Get-Content -Raw $_.FullName }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: test-results-windows

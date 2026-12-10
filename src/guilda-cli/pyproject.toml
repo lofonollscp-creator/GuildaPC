@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "guilda-cli"
+version = "1.0.0rc1"
+description = "GuildaOS command line (guilda chat, providers, models, key, undo)"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.12"
+dependencies = ["guilda-core==1.0.0rc1"]
+
+[project.scripts]
+guilda = "guilda_cli.main:main"
+
+[tool.setuptools.packages.find]
+include = ["guilda_cli*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"]
+
+[tool.mypy]
+strict = true
+# The core is installed in editable mode, which mypy cannot follow.
+mypy_path = "../guilda-core"
+python_version = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

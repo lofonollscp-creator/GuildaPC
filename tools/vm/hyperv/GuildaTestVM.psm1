@@ -67,8 +67,13 @@ function New-GuildaTestVM {
         template), a vTPM with a local key protector, a dynamic VHDX and the ISO as first boot
         device. Automatic checkpoints are disabled and standard checkpoints are used so that
         the clean baseline is exact. On failure, everything created so far is removed.
+        -NestedVirtualization exposes the host's virtualization extensions to the guest, so that Hyper-V
+        and WSL2 (the dev and full profiles) work inside the VM. It needs static memory (always used here)
+        and an Intel or AMD host that supports nested virtualization.
     .EXAMPLE
         New-GuildaTestVM -Name guilda-w0 -IsoPath D:\iso\Win11_Eval.iso -ExpectedSha256 <sha256>
+    .EXAMPLE
+        New-GuildaTestVM -Name guilda-final -IsoPath out\GuildaOS-26H2-<id>.iso -ExpectedSha256 <sha256> -DiskSizeGB 160 -MemoryGB 16 -NestedVirtualization
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -81,7 +86,8 @@ function New-GuildaTestVM {
         [ValidateRange(64, 2048)][int]$DiskSizeGB = 80,
         [ValidateRange(4, 256)][int]$MemoryGB = 8,
         [ValidateRange(2, 64)][int]$ProcessorCount = 4,
-        [string]$SwitchName = 'Default Switch'
+        [string]$SwitchName = 'Default Switch',
+        [switch]$NestedVirtualization
     )
 
     Assert-GuildaHyperVHost
@@ -115,6 +121,7 @@ function New-GuildaTestVM {
         Set-VM -VM $vm -AutomaticCheckpointsEnabled $false -CheckpointType Standard `
             -AutomaticStopAction ShutDown -Notes "$script:VmMarker`nISO sha256: $($iso.Sha256)`nCreated: $((Get-Date).ToString('o'))"
         Set-VMProcessor -VM $vm -Count $ProcessorCount
+        if ($NestedVirtualization) { Set-VMProcessor -VM $vm -ExposeVirtualizationExtensions $true }
         Set-VMMemory -VM $vm -DynamicMemoryEnabled $false
 
         Set-VMKeyProtector -VM $vm -NewLocalKeyProtector
