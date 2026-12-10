@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
+import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -203,6 +205,59 @@ def _validate(data: dict[str, Any]) -> None:
             raise ConfigError(f"providers.{name} must be a table")
         if any(k.lower() in ("api_key", "key", "token", "password", "secret") for k in provider):
             raise ConfigError(f"providers.{name}: API keys never go in core.toml; use 'guilda key set {name}'")
+
+
+_TABLE_HEADER = re.compile(r"^\s*\[")
+
+
+def set_string(path: Path, table: str, key: str, value: str) -> None:
+    """Set ``table.key = "value"`` in a TOML file, keeping every other line as written.
+
+    Only the plain layout is edited (a ``[table]`` header with ``key = ...`` lines under it); a table written
+    inline or with dotted keys is refused rather than rewritten. The result is parsed again before it
+    replaces the file, atomically.
+    """
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    try:
+        before = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path}: {exc}") from exc
+    lines = text.splitlines()
+    header = re.compile(rf"^\s*\[\s*{re.escape(table)}\s*\]\s*(#.*)?$")
+    entry = re.compile(rf"^\s*{re.escape(key)}\s*=")
+    new_line = f"{key} = {json.dumps(value)}"
+    start = next((i for i, line in enumerate(lines) if header.match(line)), None)
+    if start is None:
+        if table in before:
+            raise ConfigError(f"{path}: {table} is written in a form this command does not edit; "
+                              f"set {table}.{key} by hand")
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines += [f"[{table}]", new_line]
+    else:
+        end = next((j for j in range(start + 1, len(lines)) if _TABLE_HEADER.match(lines[j])), len(lines))
+        found = next((j for j in range(start + 1, end) if entry.match(lines[j])), None)
+        if found is None:
+            lines.insert(start + 1, new_line)
+        else:
+            lines[found] = new_line
+    result = "\n".join(lines) + "\n"
+    try:
+        after = tomllib.loads(result)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path}: the edited file would not be valid TOML ({exc}); "
+                          f"set {table}.{key} by hand") from exc
+    if not isinstance(after.get(table), dict) or after[table].get(key) != value:
+        raise ConfigError(f"{path}: could not set {table}.{key}; set it by hand")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(result)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def load_config(paths: tuple[Path, ...] | None = None) -> CoreConfig:

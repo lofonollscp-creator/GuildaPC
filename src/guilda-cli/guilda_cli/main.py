@@ -11,7 +11,7 @@ from typing import Any, TextIO
 
 from guilda_core import credentials
 from guilda_core.app import create_session, open_provider
-from guilda_core.config import ConfigError, CoreConfig, load_config
+from guilda_core.config import UI_FRONTENDS, ConfigError, CoreConfig, default_paths, load_config, set_string
 from guilda_core.pricing import BUILTIN, FREE_PROVIDERS, PRICES_SOURCE, PRICES_VERIFIED_ON, Price, format_spend
 from guilda_core.privsvc import PrivSvcClient, PrivSvcError
 from guilda_core.providers.base import available_providers
@@ -231,6 +231,23 @@ def cmd_config(config: CoreConfig, _: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def cmd_ui(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
+    """Show or choose the chat window: winui (the shell's own) or tauri (guilda-chat.exe)."""
+    if args.action == "show":
+        out.write(f"frontend={config.ui['frontend']} hotkey={config.ui['hotkey']}\n")
+        return 0
+    if args.frontend is None:
+        raise ValueError(f"which chat window? {' or '.join(UI_FRONTENDS)}")
+    path = default_paths()[1]  # the user's own core.toml; the system file stays as the administrator wrote it
+    set_string(path, "ui", "frontend", args.frontend)
+    effective = load_config().ui["frontend"]
+    out.write(f"ui.frontend = {args.frontend} in {path}\n")
+    if effective != args.frontend:
+        out.write(f"note: another setting still makes it {effective}; check 'guilda config'\n")
+    out.write("Quit GuildaOS from the tray menu and start it again to switch.\n")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="guilda", description="GuildaOS assistant")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -264,6 +281,10 @@ def build_parser() -> argparse.ArgumentParser:
     suggest.set_defaults(func=cmd_suggest)
     sub.add_parser("prices", help="show the price table used for cost estimates").set_defaults(func=cmd_prices)
     sub.add_parser("config", help="show where the configuration comes from").set_defaults(func=cmd_config)
+    ui = sub.add_parser("ui", help="show or choose the chat window (winui or tauri)")
+    ui.add_argument("action", choices=["show", "set"])
+    ui.add_argument("frontend", nargs="?", choices=UI_FRONTENDS)
+    ui.set_defaults(func=cmd_ui)
     return parser
 
 

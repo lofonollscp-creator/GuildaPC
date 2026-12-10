@@ -252,3 +252,23 @@ def test_clean_command() -> None:
     assert cli.clean_command("`dir`") == "dir"
     assert cli.clean_command("$ ls -la\nsecond") == "ls -la"
     assert cli.clean_command("") == ""
+
+
+def test_ui_show_and_set(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    own = tmp_path / "GuildaOS" / "core.toml"
+    monkeypatch.setattr(cli, "default_paths", lambda: (tmp_path / "system.toml", own))
+    monkeypatch.setattr(cli, "load_config", lambda: load_config((own,)))
+    assert call("ui", "show") == (0, "frontend=winui hotkey=Ctrl+Alt+Space\n")
+    code, text = call("ui", "set", "tauri")
+    assert code == 0 and f"ui.frontend = tauri in {own}" in text and "note:" not in text
+    assert call("ui", "show")[1].startswith("frontend=tauri")
+
+
+def test_ui_set_needs_a_frontend_and_reports_an_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                                        capsys: pytest.CaptureFixture[str]) -> None:
+    own = tmp_path / "core.toml"
+    monkeypatch.setattr(cli, "default_paths", lambda: (tmp_path / "system.toml", own))
+    assert call("ui", "set")[0] == 2
+    assert "which chat window" in capsys.readouterr().err
+    monkeypatch.setattr(cli, "load_config", lambda: load_config(()))  # as if another file kept winui
+    assert "note: another setting still makes it winui" in call("ui", "set", "tauri")[1]
