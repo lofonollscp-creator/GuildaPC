@@ -23,7 +23,8 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 | **W6b** | Attachments (protocol 1.1, files read by the daemon with type and size limits); Tauri 2 chat window (Svelte 5, the Rust side owns the pipe, `guilda ui set tauri`); "Ask Guilda" in the File Explorer menu (Rust COM DLL, sparse package, VM-only test signing) ([Explorer guide](docs/user/en/explorer-menu.md), [ADR-0015](docs/decisions/0015-tauri-explorer-attachments.md)) | ✅ code done · ⏳ VM check |
 | **W7** | `guilda-mcp`: the GuildaOS tools for Claude Code and other MCP clients over stdio, under the same policy; system `CLAUDE.md` and five skills in Claude Code's managed folder; setup script ([Claude Code guide](docs/user/en/claude-code.md), [ADR-0016](docs/decisions/0016-mcp-and-claude-code.md)) | ✅ code done · ⏳ VM check |
 | **W8** | Pentest: `pentest` profile (WSL Kali + Windows GUI tools) with a legal notice; `tools.toml` installer (Kali apt, hash-pinned downloads); isolated Hyper-V lab (Kali + DVWA/Juice Shop on a Private switch); `guilda scope` ([pentest guide](docs/user/en/pentest.md), [ADR-0017](docs/decisions/0017-pentest.md)) | ✅ code done · ⏳ VM check |
-| W9–W10 | Self-modification, release | — |
+| **W9** | Self-modification: local packages (`Guilda.Local.*`: a profile plus an optional PowerShell module) in a git repository the assistant edits with typed tools (module edits always ask); checker with an AST scan; GuildaPrivSvc `overlay.apply` and `iso.rebuild` (official ISO only, no unattend); overrides by `Id`, shown as a diff, never merged ([guide](docs/user/en/local-packages.md), [ADR-0018](docs/decisions/0018-self-modification.md)) | ✅ code done · ⏳ VM check |
+| W10 | Release | — |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
 Operational summary for AI agents: [`CLAUDE.md`](CLAUDE.md).
@@ -157,6 +158,18 @@ guilda scope add 10.66.66.0/24 --note "My own lab VMs"
 ```
 
 Guides: [es](docs/user/es/pentest.md) · [en](docs/user/en/pentest.md).
+
+## Your own changes (W9)
+
+```powershell
+guilda local init                                  # %USERPROFILE%\guildaos-local, a git repository
+guilda local validate Guilda.Local.MyTools         # the assistant writes packages; you can too
+guilda local apply Guilda.Local.MyTools            # into the overlay (Windows asks)
+.\provisioning\Invoke-GuildaProvision.ps1 -LocalPackage Guilda.Local.MyTools
+guilda local build Guilda.Local.MyTools --iso D:\iso\Win11.iso --edition "Windows 11 Pro"
+```
+
+Guides: [es](docs/user/es/paquetes-locales.md) · [en](docs/user/en/local-packages.md).
 
 ## Development
 

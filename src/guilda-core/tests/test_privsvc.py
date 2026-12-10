@@ -421,3 +421,17 @@ def test_frames_allow_a_package_but_not_more() -> None:
     assert read_frame(io.BytesIO(encode_frame(big))) == big
     with pytest.raises(PrivSvcError):
         encode_frame({"data": "x" * MAX_MESSAGE_BYTES})
+
+
+def test_a_package_at_every_limit_fits_in_one_frame() -> None:
+    # 64 files, 512 KiB in all (the package limits), long paths: base64 plus JSON stays under 1 MiB.
+    per_file = 512 * 1024 // 64
+    files = []
+    for i in range(64):
+        data = bytes((i + j) % 256 for j in range(per_file))
+        files.append({"path": f"files/{'d' * 80}/{i:02}-{'n' * 60}.json", "sha256": hashlib.sha256(data).hexdigest(),
+                      "data": base64.b64encode(data).decode()})
+    op = {"kind": "overlay.apply", "package": "Guilda.Local." + "A" * 40, "version": "9999.9999.999999",
+          "commit": "f" * 40, "files": files}
+    request = {"action": "Plan", "operation": op, "reason": "r" * 500}
+    assert len(encode_frame(request)) < MAX_MESSAGE_BYTES

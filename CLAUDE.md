@@ -77,4 +77,7 @@ pwsh ./build.ps1 -Task Test
 | Pentest profile, `tools.toml` + installer (Kali apt, pinned downloads) | `provisioning/profiles/pentest.psd1`, `provisioning/pentest/` (ADR-0017) |
 | Isolated Hyper-V lab (Private switch, Kali + DVWA/Juice Shop) | `tools/lab/` (ADR-0017) |
 | Pentest scope store (`guilda scope`) | `src/guilda-core/guilda_core/scope.py` (ADR-0017) |
+| Local packages: format, checker (`Test-GuildaLocalPackage`) | `provisioning/local/` (ADR-0018) |
+| Local package repo and `local_*` tools (`guilda local`) | `src/guilda-core/guilda_core/localrepo.py`, `guilda_core/tools/local.py` (ADR-0018) |
+| Overlay / ISO rebuild operations, build job | `src/guilda-privsvc/src/Guilda.PrivSvc.Core/LocalOperations.cs`, `BuildJobs.cs`, host `OverlayBackend.cs`, `IsoBuildJob.cs` (ADR-0018) |
 | Threat model | `docs/security/threat-model.md` |

@@ -158,8 +158,37 @@ New assets: the host itself (offensive tools now sit on it), the lab network, an
 - Npcap, which Wireshark needs, is installed by hand: its free licence does not allow redistribution in
   images or silent installs.
 
+## W9: self-modification (local packages, overlay, local ISO builds)
+
+Scope: the local package format and its checker, the user's package repository and the `local_*` tools,
+GuildaPrivSvc's `overlay.apply`, `overlay.remove` and `iso.rebuild`, and the builder's local packages.
+Decisions are in [ADR-0018](../decisions/0018-self-modification.md).
+
+New assets: the package repository (`%USERPROFILE%\guildaos-local`), the machine overlay
+(`%ProgramData%\GuildaOS\overlay`), the service's own copy of the builder and checker
+(`%ProgramFiles%\GuildaOS`), and the ISOs it builds.
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 52 | **The AI changes its own rules** (policy, service, never-list) through self-modification | The repository holds only `packages/`; paths cannot leave `packages/<Name>/` or cross a link. The service runs only its admin-only copy of the checker and builder. Package settings may not name the never-list areas or `Policies\GuildaOS`. | pytest: path refusals; Pester: never-list settings refused; xUnit: layout |
+| 53 | **A module that disables protections, elevates or runs generated code** | Every module edit asks, in every autonomy profile. The AST scan refuses forbidden commands, types, text, `-EncodedCommand` and `Start-Process -Verb RunAs`. PSScriptAnalyzer runs when available. Denied manifest keys stop code loading as a side effect. | Pester (scan and manifests), pytest (always ask) |
+| 54 | **Getting around a static scan** (string tricks, aliases defined at run time) | Accepted risk: the scan is a guard rail. The module runs with the user's own rights, every edit is asked, shown and kept in git history, and undo is one asked `git revert`. | ADR-0018, accepted risk 1 |
+| 55 | **Code run through git** (hooks, fsmonitor, filters in a repository someone else prepared) | Every git command runs with an empty `core.hooksPath`, `core.fsmonitor=false`, no signing and `--no-verify`. `.gitattributes` `* -text` means no line-ending conversion. | ✅ local test that no hook fires, including on revert |
+| 56 | **Tampering with a package between consent and use** | `overlay.apply` carries the committed files inline with SHA-256 hashes; the service checks them, checks the package again in staging and swaps it in only when clean. `iso.rebuild` binds its plan to the overlay file hashes, and stage 06 checks every package again. | xUnit, Pester |
+| 57 | **A user writes the overlay or the build output directly** | Overlay: SYSTEM and Administrators only, protected ACL. Build output: users read only. Reparse points on service paths are refused. | Pester (SDDL), xUnit; ⏳ VM: `icacls` |
+| 58 | **An AI-built ISO that wipes a disk, or that is built from a modified ISO** | No `autounattend.xml` and no first-logon profile in service builds. The ISO must match the official hash manifest and is copied into the service's work folder before it is checked. The dialog shows the ISO, the edition and the packages. | xUnit (command line), builder Pester |
+| 59 | **Resource exhaustion** (repeated builds, huge packages) | One build at a time (`Conflict` otherwise); every build asks. Packages are capped at 64 files and 512 KiB; frames at 1 MiB. Cancel kills the builder and discards the image. | xUnit, pytest |
+| 60 | **An update silently undoes the user's choice, or the user's override silently hides a security fix** | Overrides are by `Id`, never merged; each apply prints the shipped and the local setting side by side. | Pester (OverrideDiff) |
+| 61 | **MCP clients approving module edits without GuildaOS's dialog** | guilda-mcp does not offer always-ask tools; the delegated approver refuses them. | pytest |
+
+### Accepted risks (W9)
+
+- Modules load from the user's repository before anything is applied system-wide (#54, owner's choice).
+- Override conflicts are shown, not resolved (#60).
+
 See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md),
 [`docs/verification/2026-12-w6.md`](../verification/2026-12-w6.md),
 [`docs/verification/2026-12-w6b.md`](../verification/2026-12-w6b.md),
-[`docs/verification/2026-12-w7.md`](../verification/2026-12-w7.md) and
-[`docs/verification/2026-12-w8.md`](../verification/2026-12-w8.md).
+[`docs/verification/2026-12-w7.md`](../verification/2026-12-w7.md),
+[`docs/verification/2026-12-w8.md`](../verification/2026-12-w8.md) and
+[`docs/verification/2026-12-w9.md`](../verification/2026-12-w9.md).
