@@ -4,7 +4,8 @@
     Installs, updates or removes GuildaPrivSvc, the GuildaOS privileged service (W5, ADR-0013).
 .DESCRIPTION
     Run elevated, in a test VM first. It:
-      1. creates the local group GuildaUsers and adds -Member (only members may use the service);
+      1. creates the local group GuildaUsers and adds -Member (only members may use the service), and
+         installs the Microsoft.WinGet.Client module for all users (winget as SYSTEM needs it);
       2. copies the published service from -SourcePath to %ProgramFiles%\GuildaOS\privsvc (admin-only write);
       3. creates %ProgramData%\GuildaOS\privsvc for the journal and audit log, owned by SYSTEM, without
          inherited permissions (users cannot read or plant files there);
@@ -89,6 +90,14 @@ if (-not (Get-LocalGroup -Name $group -ErrorAction SilentlyContinue) -and $PSCmd
 foreach ($m in $Member) {
     $present = @(Get-LocalGroupMember -Group $group -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "*\$m" -or $_.Name -eq $m })
     if (-not $present -and $PSCmdlet.ShouldProcess("$m -> $group", 'Add group member')) { Add-LocalGroupMember -Group $group -Member $m }
+}
+
+# winget as SYSTEM goes through the Microsoft.WinGet.Client module, which must be available to all users
+$pwsh = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
+if (-not (Test-Path -LiteralPath $pwsh)) { throw "PowerShell 7 must be installed for all users ($pwsh); the base profile installs it." }
+if (-not (Get-Module -ListAvailable -Name Microsoft.WinGet.Client) -and
+    $PSCmdlet.ShouldProcess('Microsoft.WinGet.Client', 'Install the PowerShell module for all users from the PowerShell Gallery')) {
+    Install-Module -Name Microsoft.WinGet.Client -Scope AllUsers -Repository PSGallery -Force
 }
 
 # 2. Program files (inherit the admin-only ACL of %ProgramFiles%)

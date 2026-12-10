@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The exact command lines the service runs, and reading winget's table.
+// The exact command lines the service runs, and reading the winget helper's result.
 
 using Guilda.PrivSvc.Core;
 
@@ -7,60 +7,56 @@ namespace Guilda.PrivSvc.Tests;
 
 public sealed class CommandsTests
 {
-    [Fact]
-    public void Install_arguments_are_exact_machine_wide_and_silent()
-    {
-        Assert.Equal(
-            ["install", "--exact", "--id", "Git.Git", "--version", "2.52.0", "--scope", "machine", "--silent",
-             "--accept-package-agreements", "--source", "winget", "--accept-source-agreements", "--disable-interactivity"],
-            Commands.WingetInstall("Git.Git", "2.52.0"));
-        Assert.DoesNotContain("--version", Commands.WingetInstall("Git.Git", null));
-    }
+    private const string Script = @"C:\Program Files\GuildaOS\privsvc\Invoke-GuildaWinget.ps1";
 
     [Fact]
-    public void List_and_uninstall_arguments()
+    public void Helper_arguments_are_a_fixed_list()
     {
-        Assert.Equal(["list", "--exact", "--id", "A.B", "--source", "winget", "--accept-source-agreements", "--disable-interactivity"],
-            Commands.WingetList("A.B"));
-        Assert.Equal(["uninstall", "--exact", "--id", "A.B", "--silent", "--all-versions", "--source", "winget",
-            "--accept-source-agreements", "--disable-interactivity"], Commands.WingetUninstall("A.B"));
+        Assert.Equal(
+            ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", Script, "-Action", "Install", "-Id", "Git.Git", "-Version", "2.52.0"],
+            Commands.WingetHelper(Script, "Install", "Git.Git", "2.52.0"));
+        Assert.Equal(["-NoLogo", "-NoProfile", "-NonInteractive", "-File", Script, "-Action", "Get", "-Id", "A.B"],
+            Commands.WingetHelper(Script, "Get", "A.B", null));
     }
 
     [Theory]
-    [InlineData("--override")]
-    [InlineData("A.B --override x")]
-    [InlineData("A")]
-    public void Arguments_refuse_anything_but_an_id(string id)
-    {
-        Assert.Throws<PrivSvcException>(() => Commands.WingetInstall(id, null));
-        Assert.Throws<PrivSvcException>(() => Commands.WingetList(id));
-        Assert.Throws<PrivSvcException>(() => Commands.WingetUninstall(id));
-    }
+    [InlineData("Install", "--override", null)]
+    [InlineData("Install", "A.B -Force", null)]
+    [InlineData("Install", "A", null)]
+    [InlineData("Install", "A.B", "-1")]
+    [InlineData("Uninstall", "A.B", "1.0")]
+    [InlineData("Remove", "A.B", null)]
+    public void Helper_refuses_anything_but_plain_values(string action, string id, string? version) =>
+        Assert.Throws<PrivSvcException>(() => Commands.WingetHelper(Script, action, id, version));
 
     [Fact]
-    public void Install_refuses_a_bad_version() =>
-        Assert.Throws<PrivSvcException>(() => Commands.WingetInstall("A.B", "--force"));
+    public void Helper_needs_a_script() =>
+        Assert.Throws<ArgumentNullException>(() => Commands.WingetHelper(null!, "Get", "A.B", null));
 
     [Fact]
-    public void Installed_version_is_read_whatever_the_language_of_the_headers()
+    public void Helper_result_is_the_last_json_line()
     {
-        const string english = "\r   - \r   \\ \r\nName  Id       Version Available Source\r\n-----------------------------------\r\nGit   Git.Git  2.52.0  2.53.0    winget\r\n";
-        const string spanish = "Nombre                    Id            Versión   Origen\n----------------------------------------\nMicrosoft Visual C++ 2015 Microsoft.VCRedist.2015+.x64 14.44.35211.0 winget\n";
-        Assert.Equal("2.52.0", Commands.ParseInstalledVersion(english, "git.git"));
-        Assert.Equal("14.44.35211.0", Commands.ParseInstalledVersion(spanish, "Microsoft.VCRedist.2015+.x64"));
-        Assert.Equal("< 3.0", Commands.ParseInstalledVersion("Tool  A.B  < 3.0  winget", "A.B"));
-        Assert.Null(Commands.ParseInstalledVersion("No installed package found matching input criteria.", "A.B"));
-        Assert.Null(Commands.ParseInstalledVersion("A.B", "A.B"));
-        Assert.Null(Commands.ParseInstalledVersion("", "A.B"));
-        Assert.Throws<ArgumentNullException>(() => Commands.ParseInstalledVersion(null!, "A.B"));
+        var r = Commands.ParseWingetHelper("WARNING: something\r\n{\"ok\":true,\"installed_version\":\"2.52.0\",\"status\":\"Ok\",\"detail\":\"\"}\r\n");
+        Assert.Equal(new WingetHelperResult(true, "2.52.0", "Ok", ""), r);
+        Assert.Null(Commands.ParseWingetHelper("""{"ok":true,"installed_version":null,"status":"Ok","detail":""}""").InstalledVersion);
+        Assert.Null(Commands.ParseWingetHelper("""{"ok":true,"installed_version":""}""").InstalledVersion);
+        var failed = Commands.ParseWingetHelper("""{"ok":false,"status":"InstallError","detail":"installer exit 1603"}""");
+        Assert.False(failed.Ok);
+        Assert.Equal("InstallError", failed.Status);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("no json here")]
+    [InlineData("{not json")]
+    [InlineData("""{"status":"Ok"}""")]
+    [InlineData("""{"ok":"yes"}""")]
+    public void Helper_garbage_is_a_failure(string output) =>
+        Assert.Equal(ErrorCode.Failed, Assert.Throws<PrivSvcException>(() => Commands.ParseWingetHelper(output)).Code);
+
     [Fact]
-    public void Exit_codes_are_explained()
-    {
-        Assert.Contains("no installed package", Commands.DescribeWingetExit(Commands.WingetNoApplicationsFound), StringComparison.Ordinal);
-        Assert.Equal("winget failed with exit code 0x00000005", Commands.DescribeWingetExit(5));
-    }
+    public void Helper_parse_needs_output() =>
+        Assert.Throws<ArgumentNullException>(() => Commands.ParseWingetHelper(null!));
 
     [Theory]
     [InlineData(StartType.Automatic, "auto")]

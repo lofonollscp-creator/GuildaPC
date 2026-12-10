@@ -17,6 +17,10 @@
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
+    <!-- winget through the Microsoft.WinGet.Client module, run with pwsh -File (see WingetBackend). -->
+    <None Include="Invoke-GuildaWinget.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Guilda.PrivSvc.Core\Guilda.PrivSvc.Core.csproj" />
   </ItemGroup>
 </Project>

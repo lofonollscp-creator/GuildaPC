@@ -130,6 +130,9 @@ function Invoke-Test {
         Push-Location (Split-Path -Parent $solution)
         try {
             & dotnet --version
+            # Build everything, the Windows host included (warnings are errors), then test the core.
+            & dotnet build $solution
+            if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet build: exit $LASTEXITCODE") }
             & dotnet test --solution $solution
             if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet test: exit $LASTEXITCODE") }
         } finally { Pop-Location }
