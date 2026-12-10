@@ -51,6 +51,27 @@ cd D:\GuildaPC
 git checkout v1.0.0-rc.1
 ```
 
+## Atajo: todo en un comando
+
+Con el repositorio en la etiqueta (paso 2) y tu ISO de Windows descargada, `New-GuildaFinalIso.ps1` hace
+el resto de esta guía:
+
+- baja el zip de la release y `SHA256SUMS`, y comprueba la atestación;
+- baja el MSI de PowerShell 7.6.11 y Python 3.14.11 (sus firmas las comprueba la etapa 01);
+- lanza el builder con el perfil `full` y todos los componentes.
+
+```powershell
+# Primero sin construir nada (descarga y comprueba todo):
+.\builder\New-GuildaFinalIso.ps1 -IsoPath D:\iso\Win11_26H2_Spanish_x64.iso -ExpectedSha256 <sha256> -UnattendUserName guilda -Target VM -WhatIf
+# La ISO para la VM:
+.\builder\New-GuildaFinalIso.ps1 -IsoPath D:\iso\Win11_26H2_Spanish_x64.iso -ExpectedSha256 <sha256> -UnattendUserName guilda -Target VM
+```
+
+`-Target PC` hace la versión para el PC físico (Setup te pregunta el disco). Si aún no has etiquetado,
+lanza el workflow a mano (Actions → *release* → *Run workflow* sobre la rama), que compila y atestigua
+sin crear release, y pasa su número de ejecución con `-RunId <id>`. Después sigue en el paso 5
+("Qué comprobar").
+
 ## 3. Descarga lo demás (todo oficial)
 
 | Archivo | Dónde | Cuál |

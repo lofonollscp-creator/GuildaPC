@@ -12,6 +12,8 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
   `-BundleComponent`). It checks the release, then installs Python and GuildaOS at the first sign-in,
   before the profile ([ADR-0021](docs/decisions/0021-release-in-iso.md),
   [guide](docs/user/en/final-iso.md)).
+- `builder/New-GuildaFinalIso.ps1`: the final ISO in one command. It downloads the release (or a
+  workflow run's artifact), checks its attestation, downloads PowerShell 7 and Python, and runs the builder.
 - `New-GuildaTestVM -NestedVirtualization`, so the dev and full profiles' Hyper-V and WSL2 work in the
   test VM.
 

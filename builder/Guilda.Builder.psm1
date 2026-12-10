@@ -466,6 +466,68 @@ function Get-GuildaFirstLogonCommand {
     @($commands)
 }
 
+function Get-GuildaGitHubRepository {
+    <# The "owner/repo" of a GitHub remote URL (https or ssh), or $null for anything else. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$RemoteUrl)
+    if ($RemoteUrl -match '^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?/?$') {
+        return "$($Matches[1])/$($Matches[2])"
+    }
+    $null
+}
+
+function Get-GuildaFinalIsoDownload {
+    <#
+    The official downloads the final ISO needs besides your Windows ISO and the GuildaOS release: the
+    PowerShell 7 x64 MSI (GitHub releases of PowerShell/PowerShell) and the python.org full installer.
+    Only the URLs are built here; stage 01 checks each file's publisher signature (Microsoft, PSF).
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$PowerShellVersion,
+        [Parameter(Mandatory)][ValidatePattern('^3\.\d{1,2}\.\d{1,2}$')][string]$PythonVersion
+    )
+    $ps = "PowerShell-$PowerShellVersion-win-x64.msi"
+    $py = "python-$PythonVersion-amd64.exe"
+    @(
+        [pscustomobject]@{ Name = 'PowerShell'; FileName = $ps; Url = "https://github.com/PowerShell/PowerShell/releases/download/v$PowerShellVersion/$ps" }
+        [pscustomobject]@{ Name = 'Python'; FileName = $py; Url = "https://www.python.org/ftp/python/$PythonVersion/$py" }
+    )
+}
+
+function Get-GuildaFinalIsoParameter {
+    <#
+    The New-GuildaIso.ps1 parameters for the final ISO (ADR-0021): the full profile, every bundle
+    component, and, for a VM, the disk-wiping unattended mode. A PC keeps the interactive disk choice
+    and the "press any key" prompt.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory)][ValidateSet('VM', 'PC')][string]$Target,
+        [Parameter(Mandatory)][string]$IsoPath,
+        [Parameter(Mandatory)][string]$ExpectedSha256,
+        [Parameter(Mandatory)][string]$ImageName,
+        [Parameter(Mandatory)][string]$UnattendUserName,
+        [Parameter(Mandatory)][string]$PowerShellMsiPath,
+        [Parameter(Mandatory)][string]$ReleaseBundlePath,
+        [Parameter(Mandatory)][string]$PythonInstallerPath,
+        [string]$UILanguage = 'es-ES',
+        [string]$BuildId = "final-$($Target.ToLowerInvariant())-$(Get-Date -Format 'yyyyMMdd-HHmm')"
+    )
+    $p = @{
+        IsoPath = $IsoPath; ExpectedSha256 = $ExpectedSha256; ImageName = $ImageName; UnattendUserName = $UnattendUserName
+        PowerShellMsiPath = $PowerShellMsiPath; ReleaseBundlePath = $ReleaseBundlePath; PythonInstallerPath = $PythonInstallerPath
+        FirstLogonProfile = 'full'; BundleComponent = @('Runtime', 'PrivSvc', 'Shell', 'Terminal', 'Chat', 'ClaudeCode')
+        UILanguage = $UILanguage; BuildId = $BuildId
+    }
+    if ($Target -eq 'VM') { $p.DiskMode = 'WipeDisk0'; $p.ConfirmWipeDisk0 = $true; $p.NoBootPrompt = $true }
+    else { $p.DiskMode = 'Interactive' }
+    $p
+}
+
 function Test-GuildaProtectedAppx {
     <# True when an Appx package name must never be removed from an image. #>
     [CmdletBinding()]
@@ -564,4 +626,5 @@ Export-ModuleMember -Function Get-GuildaFreeSpaceGB, Find-GuildaOscdimg, Mount-G
     Remove-GuildaImageAppx, Get-GuildaImageFeatureState, Disable-GuildaImageFeature, Add-GuildaImageDriver, Invoke-GuildaComponentCleanup,
     Save-GuildaDownload, Get-GuildaCertificateChain, Test-GuildaMicrosoftSignature, Test-GuildaPublisherSignature, Expand-GuildaReleaseBundle, Get-GuildaCertificateOrganization,
     Test-GuildaMicrosoftSigner, Invoke-GuildaOscdimg, Get-GuildaUpdateManifest, Get-GuildaOscdimgArgument,
-    Get-GuildaFirstLogonCommand, Get-GuildaSha256SumsEntry, Get-GuildaPythonInstallerVersion, Test-GuildaProtectedAppx, Test-GuildaProtectedFeature, Get-GuildaBuildStage, Invoke-GuildaBuild
+    Get-GuildaFirstLogonCommand, Get-GuildaSha256SumsEntry, Get-GuildaPythonInstallerVersion, Get-GuildaGitHubRepository,
+    Get-GuildaFinalIsoDownload, Get-GuildaFinalIsoParameter, Test-GuildaProtectedAppx, Test-GuildaProtectedFeature, Get-GuildaBuildStage, Invoke-GuildaBuild

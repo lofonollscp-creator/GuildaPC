@@ -496,6 +496,56 @@ Describe 'Release bundle helpers' {
     }
 }
 
+Describe 'Final ISO in one command (New-GuildaFinalIso.ps1 helpers)' {
+    It 'reads owner/repo from <url>' -ForEach @(
+        @{ url = 'https://github.com/acme/GuildaPC.git'; want = 'acme/GuildaPC' }
+        @{ url = 'https://github.com/acme/GuildaPC'; want = 'acme/GuildaPC' }
+        @{ url = 'git@github.com:acme/guilda.pc.git'; want = 'acme/guilda.pc' }
+        @{ url = 'ssh://git@github.com/acme/GuildaPC.git'; want = 'acme/GuildaPC' }
+        @{ url = 'https://gitlab.com/acme/GuildaPC.git'; want = $null }
+        @{ url = 'https://github.com/acme/GuildaPC/../x'; want = $null }
+        @{ url = ''; want = $null }
+    ) { Get-GuildaGitHubRepository -RemoteUrl $url | Should -Be $want }
+
+    It 'builds the official download URLs' {
+        $d = Get-GuildaFinalIsoDownload -PowerShellVersion 7.6.11 -PythonVersion 3.14.11
+        ($d | Where-Object Name -EQ PowerShell).Url | Should -Be 'https://github.com/PowerShell/PowerShell/releases/download/v7.6.11/PowerShell-7.6.11-win-x64.msi'
+        ($d | Where-Object Name -EQ Python).Url | Should -Be 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe'
+        Get-GuildaPythonInstallerVersion -FileName ($d | Where-Object Name -EQ Python).FileName | Should -Be '3.14'
+    }
+    It 'refuses odd versions' {
+        { Get-GuildaFinalIsoDownload -PowerShellVersion '7.6' -PythonVersion 3.14.11 } | Should -Throw
+        { Get-GuildaFinalIsoDownload -PowerShellVersion 7.6.11 -PythonVersion '3.14.0rc1' } | Should -Throw
+    }
+
+    It 'a VM ISO wipes disk 0 unattended; a PC ISO lets Setup ask' {
+        $common = @{ IsoPath = 'w.iso'; ExpectedSha256 = ('a' * 64); ImageName = 'Windows 11 Pro'; UnattendUserName = 'guilda'
+            PowerShellMsiPath = 'p.msi'; ReleaseBundlePath = 'g.zip'; PythonInstallerPath = 'python-3.14.11-amd64.exe' }
+        $vm = Get-GuildaFinalIsoParameter -Target VM @common
+        $vm.DiskMode | Should -Be 'WipeDisk0'
+        $vm.ConfirmWipeDisk0 | Should -BeTrue
+        $vm.NoBootPrompt | Should -BeTrue
+        $vm.FirstLogonProfile | Should -Be 'full'
+        $vm.BundleComponent | Should -Be @('Runtime', 'PrivSvc', 'Shell', 'Terminal', 'Chat', 'ClaudeCode')
+        $vm.BuildId | Should -Match '^final-vm-\d{8}-\d{4}$'
+        $pc = Get-GuildaFinalIsoParameter -Target PC @common
+        $pc.DiskMode | Should -Be 'Interactive'
+        $pc.ContainsKey('ConfirmWipeDisk0') | Should -BeFalse
+        $pc.ContainsKey('NoBootPrompt') | Should -BeFalse
+    }
+    It 'passes only parameters New-GuildaIso.ps1 has' {
+        $known = (Get-Command (Join-Path $RepoRoot 'builder/New-GuildaIso.ps1')).Parameters.Keys
+        $p = Get-GuildaFinalIsoParameter -Target VM -IsoPath x -ExpectedSha256 ('a' * 64) -ImageName 'Windows 11 Pro' -UnattendUserName g `
+            -PowerShellMsiPath m -ReleaseBundlePath z -PythonInstallerPath py
+        foreach ($k in $p.Keys) { $known | Should -Contain $k }
+    }
+    It 'the script parses and its defaults are valid' {
+        $cmd = Get-Command (Join-Path $RepoRoot 'builder/New-GuildaFinalIso.ps1')
+        $cmd.Parameters.Keys | Should -Contain 'RunId'
+        $null = Get-GuildaFinalIsoDownload -PowerShellVersion '7.6.11' -PythonVersion '3.14.11'
+    }
+}
+
 Describe 'Invoke-GuildaBuild with a release bundle (ADR-0021)' {
     BeforeEach { Initialize-FakeBuilder }
 

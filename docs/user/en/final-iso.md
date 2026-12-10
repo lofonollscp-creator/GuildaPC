@@ -49,6 +49,26 @@ cd D:\GuildaPC
 git checkout v1.0.0-rc.1
 ```
 
+## Shortcut: everything in one command
+
+With the repository on the tag (step 2) and your Windows ISO downloaded, `New-GuildaFinalIso.ps1` does
+the rest of this guide:
+
+- it downloads the release zip and `SHA256SUMS`, and checks the attestation;
+- it downloads the PowerShell 7.6.11 MSI and Python 3.14.11 (stage 01 checks their signatures);
+- it runs the builder with the full profile and every component.
+
+```powershell
+# First without building anything (it downloads and checks everything):
+.\builder\New-GuildaFinalIso.ps1 -IsoPath D:\iso\Win11_26H2_English_x64.iso -ExpectedSha256 <sha256> -UnattendUserName guilda -Target VM -WhatIf
+# The VM ISO:
+.\builder\New-GuildaFinalIso.ps1 -IsoPath D:\iso\Win11_26H2_English_x64.iso -ExpectedSha256 <sha256> -UnattendUserName guilda -Target VM
+```
+
+`-Target PC` builds the physical PC version (Setup asks for the disk). If you have not tagged yet, start
+the workflow by hand (Actions → *release* → *Run workflow* on the branch). It builds and attests without
+creating a release; pass its run number with `-RunId <id>`. Then continue at step 5 ("Check").
+
 ## 3. Download the rest (all official)
 
 | File | Where | Which |
