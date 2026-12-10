@@ -1,6 +1,6 @@
 # ADR-0014: The W6 UI: daemon, protocol v1, WinUI 3 shell and the GuildaAI module
 
-- **Status:** proposed (to be confirmed by the owner at the end of W6)
+- **Status:** accepted (owner, 2026-12-10)
 - **Date:** 2026-12-10
 - **Milestone:** W6
 
