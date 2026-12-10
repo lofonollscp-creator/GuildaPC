@@ -48,7 +48,8 @@ def claude_tool_turn() -> bytes:
         ("message_start", {"type": "message_start", "message": {
             "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-sonnet-5-5", "content": [],
             "stop_reason": None, "stop_sequence": None,
-            "usage": {"input_tokens": 120, "output_tokens": 1, "cache_read_input_tokens": 100}}}),
+            "usage": {"input_tokens": 120, "output_tokens": 1, "cache_read_input_tokens": 100,
+                      "cache_creation_input_tokens": 40}}}),
         ("content_block_start", {"type": "content_block_start", "index": 0,
                                  "content_block": {"type": "thinking", "thinking": "", "signature": ""}}),
         ("content_block_delta", {"type": "content_block_delta", "index": 0,
@@ -116,6 +117,7 @@ def test_claude_request_and_stream(recorder: Callable[[list[bytes]], Recorder]) 
     assert done.stop_reason == "tool_use"
     assert done.message.tool_uses[0].input == {"path": "Documents"}
     assert done.usage.input_tokens == 120 and done.usage.output_tokens == 30 and done.usage.cache_read_tokens == 100
+    assert done.usage.cache_write_tokens == 40
 
 
 def test_claude_replays_thinking_blocks_unchanged(recorder: Callable[[list[bytes]], Recorder]) -> None:
@@ -159,7 +161,7 @@ def test_claude_api_error_becomes_provider_error() -> None:
 
 # ---------------------------------------------------------------------------- OpenAI-compatible
 
-def chunk(delta: dict[str, Any] | None = None, finish: str | None = None, usage: dict[str, int] | None = None
+def chunk(delta: dict[str, Any] | None = None, finish: str | None = None, usage: dict[str, Any] | None = None
           ) -> dict[str, Any]:
     choices = [] if delta is None else [{"index": 0, "delta": delta, "finish_reason": finish}]
     out: dict[str, Any] = {"id": "c1", "object": "chat.completion.chunk", "created": 1, "model": "m",
@@ -205,6 +207,16 @@ def test_openai_stream_with_tool_calls(recorder: Callable[[list[bytes]], Recorde
     assert done.usage.input_tokens == 11 and done.usage.output_tokens == 7
 
 
+def test_openai_cached_tokens_are_split_out(recorder: Callable[[list[bytes]], Recorder]) -> None:
+    stream = sse([(None, chunk({"content": "ok"}, finish="stop")),
+                  (None, chunk(usage={"prompt_tokens": 1000, "completion_tokens": 9, "total_tokens": 1009,
+                                      "prompt_tokens_details": {"cached_tokens": 800}})),
+                  (None, "[DONE]")])
+    done = collect(compatible(recorder([stream])), ChatRequest("m", [Message("user", [Text("x")])]))[-1]
+    assert isinstance(done, Completed)
+    assert (done.usage.input_tokens, done.usage.cache_read_tokens, done.usage.output_tokens) == (200, 800, 9)
+
+
 def test_openai_history_shape(recorder: Callable[[list[bytes]], Recorder]) -> None:
     rec = recorder([openai_tool_stream(), sse([(None, chunk({"content": "ok"}, finish="stop")), (None, "[DONE]")])])
     provider = compatible(rec, name="ollama")
@@ -233,7 +245,7 @@ def test_openai_bad_arguments_are_marked_invalid(recorder: Callable[[list[bytes]
 # ----------------------------------------------------------------------------------------- Mistral
 
 def test_mistral_stream(recorder: Callable[[list[bytes]], Recorder]) -> None:
-    def mchunk(delta: dict[str, Any], finish: str | None = None, usage: dict[str, int] | None = None
+    def mchunk(delta: dict[str, Any], finish: str | None = None, usage: dict[str, Any] | None = None
                ) -> dict[str, Any]:
         out: dict[str, Any] = {"id": "m1", "object": "chat.completion.chunk", "created": 1, "model": "mistral-x",
                                "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
@@ -264,11 +276,12 @@ def test_mistral_stream(recorder: Callable[[list[bytes]], Recorder]) -> None:
 # ---------------------------------------------------------------------------------------- registry
 
 def test_all_w4_providers_are_registered() -> None:
-    assert set(available_providers()) >= {"anthropic", "openai", "mistral", "openrouter", "ollama", "compatible"}
+    assert set(available_providers()) >= {"anthropic", "openai", "mistral", "openrouter", "ollama", "compatible",
+                                          "gemini"}
 
 
 def test_providers_that_need_a_key_say_so() -> None:
-    for name in ("openai", "openrouter", "mistral"):
+    for name in ("openai", "openrouter", "mistral", "gemini"):
         with pytest.raises(ProviderError, match="guilda key set"):
             create_provider(ProviderConfig(name, "m", 100, {"base_url": "https://x.invalid"}), None)
     with pytest.raises(ProviderError, match="base_url"):

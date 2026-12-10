@@ -10,13 +10,26 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from guilda_core.pricing import Price, parse_price
+
 DEFAULTS: dict[str, Any] = {
     "assistant": {
         "provider": "anthropic",
         "max_tool_rounds": 8,
         "autonomy": "cautious",
         "system_prompt": "",
+        # Providers tried, in order, when the chosen one fails before answering (down, rate-limited, no key).
+        # Empty by default: a fallback sends the conversation to another company, so the owner opts in.
+        "fallback": [],
     },
+    "cost": {
+        # Prices are in USD; to show another currency set it and the USD -> currency rate, e.g.
+        # currency = "EUR", rate = 0.86. GuildaOS never looks exchange rates up online.
+        "currency": "USD",
+    },
+    # [pricing."<model id>"] input/output/cache_read/cache_write in USD per million tokens, for models the
+    # built-in table (guilda_core/pricing.py) does not cover or to override it.
+    "pricing": {},
     "tools": {
         # T1 writes are confined to this folder; empty = the user's profile folder.
         "write_root": "",
@@ -29,6 +42,7 @@ DEFAULTS: dict[str, Any] = {
         "ollama": {"base_url": "http://localhost:11434/v1", "max_tokens": 8192},
         "compatible": {"max_tokens": 8192},
         "mistral": {"max_tokens": 16000},
+        "gemini": {"max_tokens": 16000},
     },
 }
 
@@ -73,6 +87,22 @@ class CoreConfig:
         root = str(self.data["tools"]["write_root"])
         return Path(root).expanduser() if root else Path.home()
 
+    @property
+    def fallback(self) -> list[str]:
+        return [str(n) for n in self.data["assistant"]["fallback"]]
+
+    @property
+    def currency(self) -> str:
+        return str(self.data["cost"]["currency"])
+
+    @property
+    def currency_rate(self) -> float:
+        return float(self.data["cost"].get("rate", 1.0))
+
+    @property
+    def prices(self) -> dict[str, Price]:
+        return {model: parse_price(model, raw) for model, raw in self.data["pricing"].items()}
+
     def provider(self, name: str) -> ProviderConfig:
         raw = dict(self.data["providers"].get(name, {}))
         model = raw.pop("model", None)
@@ -105,6 +135,27 @@ def _validate(data: dict[str, Any]) -> None:
         raise ConfigError(f"assistant.autonomy must be one of {', '.join(AUTONOMY_PROFILES)}")
     if not isinstance(assistant["max_tool_rounds"], int) or not 1 <= assistant["max_tool_rounds"] <= 50:
         raise ConfigError("assistant.max_tool_rounds must be an integer between 1 and 50")
+    fallback = assistant["fallback"]
+    if not isinstance(fallback, list) or not all(isinstance(n, str) and n for n in fallback):
+        raise ConfigError("assistant.fallback must be a list of provider names")
+    if len(set(fallback)) != len(fallback):
+        raise ConfigError("assistant.fallback lists a provider twice")
+    cost = data["cost"]
+    currency = cost.get("currency")
+    if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha() or not currency.isupper():
+        raise ConfigError("cost.currency must be a three-letter code such as USD or EUR")
+    rate = cost.get("rate")
+    if rate is not None and (isinstance(rate, bool) or not isinstance(rate, int | float) or rate <= 0):
+        raise ConfigError("cost.rate must be a number > 0 (units of cost.currency per US dollar)")
+    if currency != "USD" and rate is None:
+        raise ConfigError(f"cost.currency is {currency}: set cost.rate, the {currency} per US dollar you want to use")
+    if not isinstance(data["pricing"], dict):
+        raise ConfigError("pricing must be a table of models")
+    for model, raw in data["pricing"].items():
+        try:
+            parse_price(model, raw)
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
     for name, provider in data["providers"].items():
         if not isinstance(provider, dict):
             raise ConfigError(f"providers.{name} must be a table")

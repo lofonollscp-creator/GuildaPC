@@ -96,7 +96,7 @@ class OpenAICompatibleProvider:
             stream = await self._client.chat.completions.create(**params)
             async for chunk in stream:
                 if chunk.usage is not None:
-                    usage = Usage(input_tokens=chunk.usage.prompt_tokens, output_tokens=chunk.usage.completion_tokens)
+                    usage = _usage(chunk.usage)
                 if not chunk.choices:
                     continue
                 choice = chunk.choices[0]
@@ -137,6 +137,15 @@ class OpenAICompatibleProvider:
             raise ProviderError(self.name, exc.message, status=exc.status_code) from exc
         except openai.APIConnectionError as exc:
             raise ProviderError(self.name, f"connection failed: {exc}") from exc
+
+
+def _usage(raw: Any) -> Usage:
+    """``prompt_tokens`` includes the cached part; split it so each count has one price."""
+    details = getattr(raw, "prompt_tokens_details", None)
+    cached = int(getattr(details, "cached_tokens", 0) or 0)
+    prompt = int(raw.prompt_tokens or 0)
+    return Usage(input_tokens=max(0, prompt - cached), output_tokens=int(raw.completion_tokens or 0),
+                 cache_read_tokens=cached)
 
 
 def _client(api_key: str | None, base_url: str | None) -> openai.AsyncOpenAI:

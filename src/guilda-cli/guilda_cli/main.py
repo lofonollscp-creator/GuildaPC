@@ -12,10 +12,11 @@ from typing import Any, TextIO
 from guilda_core import credentials
 from guilda_core.app import create_session, open_provider
 from guilda_core.config import ConfigError, CoreConfig, load_config
+from guilda_core.pricing import BUILTIN, FREE_PROVIDERS, PRICES_SOURCE, PRICES_VERIFIED_ON, Price, format_spend
 from guilda_core.providers.base import available_providers
 from guilda_core.session import Session
 from guilda_core.tools.base import Tool
-from guilda_core.types import Completed, ProviderError, TextDelta, ToolFinished, ToolStarted
+from guilda_core.types import Completed, ProviderError, ProviderSwitched, TextDelta, ToolFinished, ToolStarted
 from guilda_core.undo import UndoJournal
 
 KEYLESS = {"ollama", "compatible"}
@@ -37,6 +38,9 @@ async def _turn(session: Session, text: str, out: TextIO) -> int:
         if isinstance(event, TextDelta):
             out.write(event.text)
             out.flush()
+        elif isinstance(event, ProviderSwitched):
+            out.write(f"[{event.from_provider} failed ({event.reason}); continuing with "
+                      f"{event.to_provider} · {event.to_model}]\n")
         elif isinstance(event, ToolStarted):
             out.write(f"\n[{event.call.name} · {event.decision}]")
         elif isinstance(event, ToolFinished) and event.result.is_error:
@@ -52,7 +56,10 @@ async def _turn(session: Session, text: str, out: TextIO) -> int:
 
 
 def cmd_chat(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
-    session = create_session(config, provider=args.provider, model=args.model, approver=_approver(out))
+    session = create_session(config, provider=args.provider, model=args.model, approver=_approver(out),
+                             fallback=not args.no_fallback)
+    for notice in session.notices:
+        out.write(f"[skipped: {notice}]\n")
     if args.message:
         code = asyncio.run(_turn(session, " ".join(args.message), out))
     else:
@@ -66,7 +73,9 @@ def cmd_chat(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
                 break
             code = asyncio.run(_turn(session, line.strip(), out))
     u = session.usage
-    out.write(f"[tokens: {u.input_tokens} in, {u.output_tokens} out, {u.cache_read_tokens} from cache]\n")
+    cost = format_spend(session.spend, config.currency, config.currency_rate)
+    out.write(f"[tokens: {u.input_tokens} in, {u.output_tokens} out, {u.cache_read_tokens} from cache, "
+              f"{u.cache_write_tokens} to cache · {cost}]\n")
     return code
 
 
@@ -83,6 +92,25 @@ def cmd_models(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int
     provider = open_provider(config, args.provider)
     for m in asyncio.run(provider.list_models()):
         out.write(f"{m.id}{'  ' + m.display_name if m.display_name else ''}\n")
+    return 0
+
+
+def cmd_prices(config: CoreConfig, _: argparse.Namespace, out: TextIO) -> int:
+    def row(model: str, p: Price, origin: str) -> str:
+        cache = "-" if p.cache_read is None else f"{p.cache_read:g}"
+        write = "-" if p.cache_write is None else f"{p.cache_write:g}"
+        return f"{model:<22} {p.input:>7g} {p.output:>7g} {cache:>7} {write:>7}  {origin}\n"
+    out.write(f"{'model':<22} {'input':>7} {'output':>7} {'c.read':>7} {'c.write':>7}  (USD per million tokens)\n")
+    own = config.prices
+    for model, price in sorted(own.items()):
+        out.write(row(model, price, "core.toml"))
+    for model, price in sorted(BUILTIN.items()):
+        if model not in own:
+            out.write(row(model, price, f"built-in, {PRICES_VERIFIED_ON}"))
+    out.write(f"free: {', '.join(sorted(FREE_PROVIDERS))} (local). Built-in source: {PRICES_SOURCE}.\n")
+    out.write("Other models: add [pricing.\"<model>\"] to core.toml; without it their cost shows as unknown.\n")
+    if config.currency != "USD":
+        out.write(f"Shown in {config.currency} at {config.currency_rate:g} per USD (cost.rate in core.toml).\n")
     return 0
 
 
@@ -112,6 +140,7 @@ def cmd_undo(_: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
 def cmd_config(config: CoreConfig, _: argparse.Namespace, out: TextIO) -> int:
     out.write("files: " + (", ".join(str(p) for p in config.sources) or "none (defaults)") + "\n")
     out.write(f"provider={config.default_provider} autonomy={config.autonomy} write_root={config.write_root}\n")
+    out.write(f"fallback={', '.join(config.fallback) or 'off'} currency={config.currency}\n")
     out.write(f"key store: {credentials.backend_name()}\n")
     return 0
 
@@ -122,6 +151,7 @@ def build_parser() -> argparse.ArgumentParser:
     chat = sub.add_parser("chat", help="talk to the assistant (one message, or interactive)")
     chat.add_argument("-p", "--provider")
     chat.add_argument("-m", "--model")
+    chat.add_argument("--no-fallback", action="store_true", help="never switch to another provider")
     chat.add_argument("message", nargs="*")
     chat.set_defaults(func=cmd_chat)
     sub.add_parser("providers", help="list providers, models and key status").set_defaults(func=cmd_providers)
@@ -136,6 +166,7 @@ def build_parser() -> argparse.ArgumentParser:
     undo.add_argument("id", nargs="?")
     undo.add_argument("--list", action="store_true")
     undo.set_defaults(func=cmd_undo)
+    sub.add_parser("prices", help="show the price table used for cost estimates").set_defaults(func=cmd_prices)
     sub.add_parser("config", help="show where the configuration comes from").set_defaults(func=cmd_config)
     return parser
 

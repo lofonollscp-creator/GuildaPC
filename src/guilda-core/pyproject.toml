@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "guilda-core"
-version = "0.4.0"
+version = "0.5.0"
 description = "GuildaOS AI core: providers, sessions, tools and policies"
 license = "Apache-2.0"
 requires-python = ">=3.12"
@@ -13,6 +13,7 @@ dependencies = [
     "anthropic>=2.19,<3",
     "openai>=3.66,<4",
     "mistralai>=3.11,<4",
+    "google-genai>=3.9,<4",
     "keyring>=25.7,<26",
 ]
 
@@ -27,6 +28,7 @@ openrouter = "guilda_core.providers.openai_compatible:create_openrouter"
 ollama = "guilda_core.providers.openai_compatible:create_ollama"
 compatible = "guilda_core.providers.openai_compatible:create_compatible"
 mistral = "guilda_core.providers.mistral:create"
+gemini = "guilda_core.providers.gemini:create"
 
 [tool.setuptools.packages.find]
 include = ["guilda_core*"]

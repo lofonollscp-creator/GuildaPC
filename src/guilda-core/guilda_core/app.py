@@ -9,7 +9,7 @@ from guilda_core import credentials
 from guilda_core.config import CoreConfig
 from guilda_core.policy import Approver, Policy
 from guilda_core.providers.base import Provider, create_provider
-from guilda_core.session import Session
+from guilda_core.session import Route, Session
 from guilda_core.tools.base import ToolRegistry
 from guilda_core.tools.builtin import builtin_tools
 from guilda_core.types import ProviderError
@@ -21,23 +21,55 @@ def open_provider(config: CoreConfig, name: str | None = None) -> Provider:
     return create_provider(provider_config, credentials.get_api_key(provider_config.name))
 
 
-def create_session(config: CoreConfig, *, provider: str | None = None, model: str | None = None,
-                   approver: Approver | None = None, journal: UndoJournal | None = None,
-                   base: Path | None = None) -> Session:
-    name = provider or config.default_provider
+def _route(config: CoreConfig, name: str, model: str | None = None) -> Route | None:
     provider_config = config.provider(name)
     chosen = model or provider_config.model
     if not chosen:
+        return None
+    return Route(name, chosen, provider_config.max_tokens, lambda: open_provider(config, name))
+
+
+def create_session(config: CoreConfig, *, provider: str | None = None, model: str | None = None,
+                   approver: Approver | None = None, journal: UndoJournal | None = None,
+                   base: Path | None = None, fallback: bool = True) -> Session:
+    name = provider or config.default_provider
+    primary = _route(config, name, model)
+    if primary is None:
         raise ProviderError(name, f"no model set: pass --model or set providers.{name}.model in core.toml "
                                   f"('guilda models -p {name}' lists them)")
+    fallbacks: list[Route] = []
+    if fallback:
+        for other in config.fallback:
+            route = None if other == name else _route(config, other)
+            if route is None and other != name:
+                raise ProviderError(other, f"is in assistant.fallback but has no model: set providers.{other}.model")
+            if route is not None:
+                fallbacks.append(route)
     tools = ToolRegistry(builtin_tools(write_root=config.write_root, journal=journal or UndoJournal(), base=base))
-    return Session(
-        open_provider(config, name),
-        chosen,
-        tools=tools,
-        policy=Policy(config.autonomy),
-        approver=approver,
-        system=config.system_prompt,
-        max_tokens=provider_config.max_tokens,
-        max_tool_rounds=config.max_tool_rounds,
-    )
+    # The first route that opens (the others are opened only when needed). A chosen provider without a
+    # key is skipped in favour of the chain, and the session says so.
+    routes = [primary, *fallbacks]
+    skipped: list[str] = []
+    for index, route in enumerate(routes):
+        try:
+            opened = route.open()
+        except ProviderError as exc:
+            if index + 1 == len(routes):
+                raise
+            skipped.append(str(exc))
+            continue
+        session = Session(
+            opened,
+            route.model,
+            tools=tools,
+            policy=Policy(config.autonomy),
+            approver=approver,
+            system=config.system_prompt,
+            max_tokens=route.max_tokens,
+            max_tool_rounds=config.max_tool_rounds,
+            fallbacks=routes[index + 1:],
+            prices=config.prices,
+        )
+        session.notices.extend(skipped)
+        return session
+    raise AssertionError("unreachable: the last route either opens or raises")

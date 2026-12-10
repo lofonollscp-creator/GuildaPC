@@ -96,14 +96,19 @@ StopReason = Literal["end_turn", "tool_use", "max_tokens", "refusal", "error", "
 
 @dataclass
 class Usage:
+    """Tokens of one or more calls. ``input_tokens`` is the input that was neither read from nor written to
+    the prompt cache, so the four counts never overlap and each one has its own price."""
+
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
 
     def add(self, other: Usage) -> None:
         self.input_tokens += other.input_tokens
         self.output_tokens += other.output_tokens
         self.cache_read_tokens += other.cache_read_tokens
+        self.cache_write_tokens += other.cache_write_tokens
 
 
 @dataclass(frozen=True)
@@ -133,7 +138,17 @@ class ToolFinished:
     result: ToolResult
 
 
-Event = TextDelta | Completed | ToolStarted | ToolFinished
+@dataclass(frozen=True)
+class ProviderSwitched:
+    """The session moved to the next provider of the fallback chain before any text was shown."""
+
+    from_provider: str
+    to_provider: str
+    to_model: str
+    reason: str
+
+
+Event = TextDelta | Completed | ToolStarted | ToolFinished | ProviderSwitched
 
 
 class ProviderError(Exception):

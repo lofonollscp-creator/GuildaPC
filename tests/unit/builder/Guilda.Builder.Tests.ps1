@@ -387,7 +387,9 @@ Describe 'Microsoft signer check' {
             $key = [Security.Cryptography.RSA]::Create(2048)
             $req = [Security.Cryptography.X509Certificates.CertificateRequest]::new($Subject, $key,
                 [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
-            $from = [DateTimeOffset]::UtcNow.AddDays(-1); $to = $from.AddYears(1)
+            # A leaf must expire before its CA: give the CA two years and the leaf six months.
+            $now = [DateTimeOffset]::UtcNow
+            if ($Issuer) { $from = $now.AddDays(-1); $to = $now.AddMonths(6) } else { $from = $now.AddDays(-2); $to = $now.AddYears(2) }
             if ($Issuer) {
                 $serial = [byte[]](1..8)
                 $req.Create($Issuer, $from, $to, $serial).CopyWithPrivateKey($key)
