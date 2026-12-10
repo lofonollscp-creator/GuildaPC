@@ -35,6 +35,12 @@ $script:ProtectedAppx = @(
     'Microsoft.Windows.*', 'windows.*'
 )
 $script:ProtectedFeatures = @('Windows-Defender*', 'Microsoft-Windows-Subsystem-Defender*', 'WindowsUpdate*', 'Printing-*')
+# Microsoft code-signing roots that update and installer signatures must chain to (SHA-1 thumbprints,
+# taken from the certificates published at www.microsoft.com/pki/certs on 2026-12-10).
+$script:MicrosoftRootThumbprints = @(
+    '8F43288AD272F3103B6FB1428485EA3014C0BCFE'   # Microsoft Root Certificate Authority 2011
+    '3B1EFD3A66EA28B16697394703A72CA340A05BD5'   # Microsoft Root Certificate Authority 2010
+)
 $script:AdkOscdimgRelative = 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
 
 # =================================================================================================
@@ -192,13 +198,42 @@ function Save-GuildaDownload {
     Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
 }
 
+function Get-GuildaCertificateChain {
+    <# Thumbprints of the certificate chain of a signer, leaf first and root last (uppercase hex). #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+    $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
+    try {
+        # Only the shape of the chain is read here: trust (expiry against the timestamp, revocation) was
+        # already decided by Get-AuthenticodeSignature, so this build must not reach the network.
+        $chain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        $null = $chain.Build($Certificate)
+        , @($chain.ChainElements | ForEach-Object { $_.Certificate.Thumbprint.ToUpperInvariant() })
+    } finally { $chain.Dispose() }
+}
+
 function Test-GuildaMicrosoftSignature {
-    <# True when the file has a valid Authenticode signature from Microsoft Corporation. #>
+    <#
+    True when the file has a valid Authenticode signature whose signer is Microsoft Corporation and whose
+    chain ends in a pinned Microsoft root (see Test-GuildaMicrosoftSigner). Works for .msu, .msi and .exe.
+    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][string]$Path)
     $sig = Get-AuthenticodeSignature -LiteralPath $Path
-    ($sig.Status -eq 'Valid') -and ($sig.SignerCertificate.Subject -match 'O=Microsoft Corporation')
+    if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate) {
+        Write-GuildaLog -Component $script:Component -Level Warning -Message "${Path}: Authenticode status $($sig.Status). $($sig.StatusMessage)"
+        return $false
+    }
+    $chain = Get-GuildaCertificateChain -Certificate $sig.SignerCertificate
+    $ok = Test-GuildaMicrosoftSigner -Certificate $sig.SignerCertificate -ChainThumbprint $chain
+    if (-not $ok) {
+        Write-GuildaLog -Component $script:Component -Level Warning -Message ("${Path}: signed by '$($sig.SignerCertificate.Subject)', chain " +
+            "$($chain -join ' > '); expected O=Microsoft Corporation and a Microsoft root. An incomplete chain usually means the " +
+            'intermediate certificate could not be downloaded (no network).')
+    }
+    $ok
 }
 
 function Invoke-GuildaOscdimg {
@@ -213,6 +248,36 @@ function Invoke-GuildaOscdimg {
 # =================================================================================================
 # Pure helpers (tested directly)
 # =================================================================================================
+
+function Get-GuildaCertificateOrganization {
+    <# The O= value of a certificate subject, read from the parsed name (never by matching the subject string). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+    foreach ($rdn in $Certificate.SubjectName.EnumerateRelativeDistinguishedNames()) {
+        if ($rdn.HasMultipleElements) { continue }
+        if ($rdn.GetSingleElementType().Value -eq '2.5.4.10') { return $rdn.GetSingleElementValue() }
+    }
+    $null
+}
+
+function Test-GuildaMicrosoftSigner {
+    <#
+    The trust decision for update and installer signatures: the signer organisation is exactly
+    "Microsoft Corporation" and the chain ends in one of the pinned Microsoft code-signing roots. A valid
+    signature from any other public CA (or from a certificate that merely contains "Microsoft" in its
+    name) is refused. Verified on a real 2026-12 .msu: docs/verification/2026-12-w3.md.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)][Security.Cryptography.X509Certificates.X509Certificate2]$Certificate,
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ChainThumbprint
+    )
+    if ((Get-GuildaCertificateOrganization -Certificate $Certificate) -cne 'Microsoft Corporation') { return $false }
+    if ($ChainThumbprint.Count -lt 2) { return $false }   # a self-signed leaf is never a Microsoft signer
+    $ChainThumbprint[-1].ToUpperInvariant() -in $script:MicrosoftRootThumbprints
+}
 
 function Get-GuildaUpdateManifest {
     <#
@@ -394,5 +459,6 @@ function Invoke-GuildaBuild {
 Export-ModuleMember -Function Get-GuildaFreeSpaceGB, Find-GuildaOscdimg, Mount-GuildaIso, Dismount-GuildaIso, Copy-GuildaDirectory,
     Get-GuildaWimImage, Export-GuildaWimImage, Mount-GuildaWim, Dismount-GuildaWim, Add-GuildaImagePackage, Get-GuildaImageAppx,
     Remove-GuildaImageAppx, Get-GuildaImageFeatureState, Disable-GuildaImageFeature, Add-GuildaImageDriver, Invoke-GuildaComponentCleanup,
-    Save-GuildaDownload, Test-GuildaMicrosoftSignature, Invoke-GuildaOscdimg, Get-GuildaUpdateManifest, Get-GuildaOscdimgArgument,
+    Save-GuildaDownload, Get-GuildaCertificateChain, Test-GuildaMicrosoftSignature, Get-GuildaCertificateOrganization,
+    Test-GuildaMicrosoftSigner, Invoke-GuildaOscdimg, Get-GuildaUpdateManifest, Get-GuildaOscdimgArgument,
     Get-GuildaFirstLogonCommand, Test-GuildaProtectedAppx, Test-GuildaProtectedFeature, Get-GuildaBuildStage, Invoke-GuildaBuild

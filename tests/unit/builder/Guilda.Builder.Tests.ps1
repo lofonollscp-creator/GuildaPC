@@ -377,3 +377,58 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
         { Invoke-GuildaBuild -Context $ctx -StagesRoot $StagesRoot -To 2 } | Should -Throw '*not empty*'
     }
 }
+
+Describe 'Microsoft signer check' {
+    # Real Authenticode needs Windows; the trust decision itself is pure and is tested here with
+    # self-signed certificates built on the fly.
+    BeforeAll {
+        function script:New-TestCertificate {
+            param([string]$Subject, [Security.Cryptography.X509Certificates.X509Certificate2]$Issuer)
+            $key = [Security.Cryptography.RSA]::Create(2048)
+            $req = [Security.Cryptography.X509Certificates.CertificateRequest]::new($Subject, $key,
+                [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $from = [DateTimeOffset]::UtcNow.AddDays(-1); $to = $from.AddYears(1)
+            if ($Issuer) {
+                $serial = [byte[]](1..8)
+                $req.Create($Issuer, $from, $to, $serial).CopyWithPrivateKey($key)
+            } else {
+                $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $false, 0, $true))
+                $req.CreateSelfSigned($from, $to)
+            }
+        }
+        $script:Root2011 = '8F43288AD272F3103B6FB1428485EA3014C0BCFE'
+        $script:Ca = New-TestCertificate -Subject 'CN=Test Root, O=Microsoft Corporation'
+        $script:MsLeaf = New-TestCertificate -Subject 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US' -Issuer $Ca
+    }
+
+    It 'reads the organisation from the parsed subject' {
+        Get-GuildaCertificateOrganization -Certificate $MsLeaf | Should -BeExactly 'Microsoft Corporation'
+        $quoted = New-TestCertificate -Subject 'CN=x, O="Microsoft Corporation, Evil Ltd"' -Issuer $Ca
+        Get-GuildaCertificateOrganization -Certificate $quoted | Should -BeExactly 'Microsoft Corporation, Evil Ltd'
+        $none = New-TestCertificate -Subject 'CN=no organisation' -Issuer $Ca
+        Get-GuildaCertificateOrganization -Certificate $none | Should -BeNullOrEmpty
+    }
+
+    It 'accepts Microsoft Corporation chained to a pinned Microsoft root' {
+        Test-GuildaMicrosoftSigner -Certificate $MsLeaf -ChainThumbprint @($MsLeaf.Thumbprint, 'AAAA', $Root2011) | Should -BeTrue
+        Test-GuildaMicrosoftSigner -Certificate $MsLeaf -ChainThumbprint @($MsLeaf.Thumbprint, '3b1efd3a66ea28b16697394703a72ca340a05bd5') | Should -BeTrue
+    }
+
+    It 'refuses <case>' -ForEach @(
+        @{ case = 'a chain that ends in another root'; subject = $null; chain = { @($MsLeaf.Thumbprint, $Ca.Thumbprint) } }
+        @{ case = 'a chain that could not be built past the leaf'; subject = $null; chain = { @($Root2011) } }
+        @{ case = 'an empty chain'; subject = $null; chain = { @() } }
+        @{ case = 'an organisation that only starts with Microsoft Corporation'; subject = 'CN=x, O=Microsoft Corporation Evil'; chain = { @('AAAA', $Root2011) } }
+        @{ case = 'an organisation that only contains it'; subject = 'CN=x, O="Microsoft Corporation, Evil Ltd"'; chain = { @('AAAA', $Root2011) } }
+        @{ case = 'the right name in CN only'; subject = 'CN=Microsoft Corporation, O=Someone Else'; chain = { @('AAAA', $Root2011) } }
+        @{ case = 'a different letter case'; subject = 'CN=x, O=microsoft corporation'; chain = { @('AAAA', $Root2011) } }
+    ) {
+        $cert = if ($subject) { New-TestCertificate -Subject $subject -Issuer $Ca } else { $MsLeaf }
+        Test-GuildaMicrosoftSigner -Certificate $cert -ChainThumbprint @(& $chain) | Should -BeFalse
+    }
+
+    It 'lists the chain leaf first' {
+        $chain = Get-GuildaCertificateChain -Certificate $MsLeaf
+        $chain[0] | Should -Be $MsLeaf.Thumbprint.ToUpperInvariant()
+    }
+}
