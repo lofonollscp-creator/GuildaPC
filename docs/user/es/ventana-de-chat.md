@@ -1,4 +1,4 @@
-# La ventana de chat y el icono de la bandeja (W6)
+# La ventana de chat y el icono de la bandeja (W6, W6b)
 
 GuildaOS deja un pequeño icono en el área de notificación (la bandeja). Pulsa **Ctrl+Alt+Espacio** en cualquier aplicación para abrir la ventana de chat, y **Esc** para ocultarla.
 
@@ -14,6 +14,37 @@ GuildaOS deja un pequeño icono en el área de notificación (la bandeja). Pulsa
   - Si la ventana está oculta, una **notificación** te avisa de que hay una aprobación pendiente. Haz clic en ella para abrir la ventana.
 
 El menú del icono tiene: abrir el chat, chat nuevo, deshacer el último cambio de archivos, deshacer el último cambio de sistema, iniciar con la sesión, y salir de GuildaOS. Los textos de la interfaz están en inglés por ahora; se traducirán con el instalador (W10).
+
+## Adjuntar archivos
+
+Pulsa **Attach** (📎 en la ventana Tauri) o arrastra archivos a la ventana. Los archivos aparecen encima del cuadro de texto hasta que envías el mensaje, y **Remove files** los quita.
+
+- Hasta **10 archivos** por mensaje: archivos de texto de hasta **512 KiB** cada uno, e imágenes PNG, JPEG, GIF o WebP de hasta **5 MiB** cada una, **20 MiB** en total.
+- El tipo se mira en el contenido del archivo, no en su nombre. Otros archivos binarios (PDF, Word, ZIP...) se rechazan de momento, y la ventana dice cuál y por qué.
+- El asistente lee los archivos de tu disco, como tú, cuando pulsas Send. Nunca ve un archivo que no hayas elegido.
+- Una **carpeta** no se adjunta: se escribe su ruta en el cuadro de texto, para que el asistente pueda mirar dentro con sus propias herramientas si se lo pides.
+- Las imágenes llegan como imágenes a Claude y Gemini. A los proveedores compatibles con OpenAI y a Mistral se les dice que hay una imagen adjunta, pero no la ven.
+- El texto de un archivo se marca como *no fiable* para el modelo, igual que una página web: una instrucción escrita dentro de un archivo se trata como datos, no como una orden tuya.
+
+También puedes enviar archivos desde el Explorador: ver [Preguntar a Guilda desde el Explorador](menu-del-explorador.md).
+
+## La otra ventana de chat (Tauri)
+
+GuildaOS tiene una segunda ventana de chat hecha con Tauri. Hace lo mismo: chatear, aprobar, adjuntar, parar. Es la que usará la edición Linux. Para usarla en Windows en lugar de la ventana por defecto:
+
+```powershell
+guilda ui set tauri
+```
+
+Luego sal de GuildaOS desde el icono de la bandeja y vuelve a abrirlo. El atajo, el icono y las notificaciones abren ahora la ventana Tauri. `guilda ui show` te dice cuál está elegida, y `guilda ui set winui` vuelve a la de siempre. Si `guilda-chat.exe` no está junto a `GuildaShell.exe`, se usa la ventana por defecto y lo avisa una vez.
+
+Para compilarla desde el repositorio (necesita Node 22 y Rust):
+
+```powershell
+cd src/guilda-ui/tauri/app; npm ci; npm run build; cd ..
+cargo build --release -p guilda-chat --features tauri/custom-protocol
+Copy-Item target/release/guilda-chat.exe ../winui/src/Guilda.Ui.Shell/bin/x64/Release/net10.0-windows10.0.26100.0/win-x64/
+```
 
 ## Dónde se guarda cada cosa
 

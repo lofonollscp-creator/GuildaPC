@@ -1,4 +1,4 @@
-# Threat model: GuildaPrivSvc (W5) and the UI boundary (W6)
+# Threat model: GuildaPrivSvc (W5), the UI boundary (W6), attachments, Tauri and Explorer (W6b)
 
 Scope: the boundary between the unprivileged assistant (`guilda-core`, running as the user) and
 `GuildaPrivSvc`, the only GuildaOS component with privileges. Decisions are in
@@ -82,7 +82,34 @@ UI never does).
   T2 is the boundary that matters.
 - Until W10 the daemon's Python code lives in a user-writable venv (#23).
 
-## Open checks (VM)
+## W6b: attachments, the Tauri window and the Explorer menu
 
-See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md) and
-[`docs/verification/2026-12-w6.md`](../verification/2026-12-w6.md).
+Scope: files sent with a message (protocol 1.1), the Tauri chat window and its webview, the "Ask Guilda"
+COM DLL, `WM_COPYDATA` between shell instances, and the VM-only test certificate. Decisions are in
+[ADR-0015](../decisions/0015-tauri-explorer-attachments.md).
+
+New assets: the user's files (the daemon now reads them on request), and on the test VM, the private key
+of the test signing certificate.
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 27 | **A client makes the daemon read a file the user did not choose** (`C:\Users\me\.ssh\id_ed25519`) and send it to the provider | The daemon reads only what `session.send` names, as the user, with no more rights than the client. The Tauri window accepts only paths it produced itself from a user action (picker, drop, `--ask`), so script in the webview cannot name others. The WinUI window only sends what the user attached. | Rust `grants` tests; `session_send` refuses with `not_chosen` |
+| 28 | **Resource exhaustion or hangs through attachments** (a huge file, a FIFO, `\\.\` devices) | At most 10 files, 512 KiB of text, 5 MiB per image, 20 MiB in all. Device paths are refused, files are opened non-blocking and checked with `fstat` on the open handle. Type from content, never from the extension. | Core attachment tests; conformance vector 07 |
+| 29 | **Prompt injection from an attached file** | File text is wrapped in `<untrusted source="file">`, like tool output. Any action the model then proposes still needs the user's approval (and GuildaPrivSvc's dialog for T2). | Core tests of the wrapper |
+| 30 | **A compromised webview** (rendered model output, a malicious dependency) | Capabilities `core:default` only: no `fs`, `shell`, `opener` or `dialog` permissions. Strict CSP, `freezePrototype`, no `{@html}`. Only ten commands, each type-checked on the Rust side; notifications forwarded from a whitelist. The webview never sees the pipe. | Capability file review; notification whitelist test; Vitest view-model tests |
+| 31 | **The Tauri window talks to a fake daemon** | Same check as the shell (#17): the pipe server's process must run as the same user (`GetNamedPipeServerProcessId`, token SID). | ⚠️ VM |
+| 32 | **A same-user process sends `WM_COPYDATA`** to the shell to queue files | The message needs a fixed tag, is bounded (64 paths, fixed byte limit), malformed data is dropped, and only absolute paths are kept. Files are only queued: nothing is sent until the user presses Send, and the user sees the list. A same-user process could read those files itself anyway. | `AskMessage` tests. Accepted risk |
+| 33 | **The Explorer DLL crashes or hangs Explorer** | It runs in `dllhost.exe` (`com:SurrogateServer`), holds no state, parses no file content, and only starts `GuildaShell.exe` from its own folder with an argument list (no shell). | ⚠️ VM |
+| 34 | **Planting `GuildaShell.exe` next to the DLL** | The external location is the program folder chosen at install. In the test VM it may be user-writable; from W10 it is under `%ProgramFiles%`. | ⚠️ W10 |
+| 35 | **The test certificate is abused** to sign other code that the machine then trusts | VM only (the script refuses physical PCs). Non-exportable key, created on the VM, never committed. Trusted only in `TrustedPeople` (package signing), not as a root. Six-month lifetime. `-Uninstall` removes it. | Pester: VM guard, subject and marker. ⚠️ VM: `-Uninstall` leaves no certificate |
+
+### Accepted risks (W6b)
+
+- A same-user process can queue files in the chat (#32); it gains no access it did not have.
+- Until W10 the Explorer menu is unsigned for real use, so it exists only in the test VM.
+
+
+
+See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md),
+[`docs/verification/2026-12-w6.md`](../verification/2026-12-w6.md) and
+[`docs/verification/2026-12-w6b.md`](../verification/2026-12-w6b.md).

@@ -70,4 +70,6 @@ pwsh ./build.ps1 -Task Test
 | Protocol v1 schema / conformance vectors | `src/guilda-core/protocol/` (ADR-0014) |
 | WinUI 3 shell / client library (`dotnet test --solution src/guilda-ui/winui/Guilda.Ui.slnx`) | `src/guilda-ui/winui/` (ADR-0014) |
 | GuildaAI PowerShell module (Ctrl+G, Terminal profile) | `src/guilda-pwsh/GuildaAI/` |
+| Tauri chat window (Rust client + Svelte 5, `cargo test --workspace`, `npm test` in `app/`) | `src/guilda-ui/tauri/` (ADR-0015) |
+| Explorer menu DLL / sparse package / VM-only install script | `src/guilda-ui/explorer/`, `provisioning/explorer/` (ADR-0015) |
 | Threat model | `docs/security/threat-model.md` |

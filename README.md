@@ -20,7 +20,8 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 | **W4** | AI core (`guilda-core`) and `guilda` CLI: Claude (Sonnet 5.5 default), OpenAI, Mistral, Gemini, OpenRouter, Ollama, OpenAI-compatible; opt-in provider fallback; cost estimates; T0/T1 tools with undo; keys in Credential Manager ([guide](docs/user/en/assistant.md)) | ✅ code done · ⏳ real-provider check |
 | **W5** | `GuildaPrivSvc`: privileged Windows service with a typed API (services, HKLM policies, winget), pipe restricted to `GuildaUsers`, plan hashes, double approval, exact undo (`guilda undo --system`), daily restore point, hash-chained audit; T2 tools in the assistant ([guide](docs/user/en/system-changes.md), [ADR-0013](docs/decisions/0013-guilda-privsvc.md), [threat model](docs/security/threat-model.md)) | ✅ code done · ⏳ VM check |
 | **W6** | The UI: `guilda-core` daemon with JSON-RPC protocol v1 and conformance vectors; WinUI 3 shell (tray, Ctrl+Alt+Space, chat, approve/reject/undo, toasts, DPAPI-encrypted history); `GuildaAI` PowerShell module (Ctrl+G) and a Windows Terminal profile ([chat guide](docs/user/en/chat-window.md), [terminal guide](docs/user/en/terminal.md), [ADR-0014](docs/decisions/0014-ui-shell-and-protocol.md)) | ✅ code done · ⏳ VM check |
-| W6b–W10 | Tauri and the Explorer menu, MCP, pentest, self-modification, release | — |
+| **W6b** | Attachments (protocol 1.1, files read by the daemon with type and size limits); Tauri 2 chat window (Svelte 5, the Rust side owns the pipe, `guilda ui set tauri`); "Ask Guilda" in the File Explorer menu (Rust COM DLL, sparse package, VM-only test signing) ([Explorer guide](docs/user/en/explorer-menu.md), [ADR-0015](docs/decisions/0015-tauri-explorer-attachments.md)) | ✅ code done · ⏳ VM check |
+| W7–W10 | MCP, pentest, self-modification, release | — |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
 Operational summary for AI agents: [`CLAUDE.md`](CLAUDE.md).
@@ -121,6 +122,16 @@ Import-Module ./src/guilda-pwsh/GuildaAI/GuildaAI.psd1; Enable-GuildaKeyHandler 
 
 Guides: chat window [es](docs/user/es/ventana-de-chat.md) · [en](docs/user/en/chat-window.md); terminal
 [es](docs/user/es/terminal.md) · [en](docs/user/en/terminal.md).
+
+## Attachments, the Tauri window and the Explorer menu (W6b)
+
+```powershell
+guilda ui set tauri       # use the Tauri chat window (guilda-chat.exe next to GuildaShell.exe); restart the shell
+.\provisioning\explorer\Install-GuildaExplorerMenu.ps1 -InstallPath <shell folder> -WhatIf   # test VM only, elevated
+```
+
+Guides: Explorer menu [es](docs/user/es/menu-del-explorador.md) · [en](docs/user/en/explorer-menu.md); attachments and
+the Tauri window are in the chat window guide.
 
 ## Development
 
