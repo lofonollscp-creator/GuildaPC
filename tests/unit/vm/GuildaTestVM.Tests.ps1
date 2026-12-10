@@ -32,8 +32,9 @@ BeforeAll {
         'Remove-VMCheckpoint'         = 'VMName, Name'
         'Get-VMHardDiskDrive'         = 'VMName'
     }
+    # Always define them, even where the Hyper-V module exists (e.g. CI runners): functions win
+    # over cmdlets in command lookup, so the module calls these untyped stubs, never the real cmdlets.
     foreach ($c in $HyperVStubs.Keys) {
-        if (Get-Command $c -ErrorAction SilentlyContinue) { continue }
         $params = ($HyperVStubs[$c] -split ',\s*' | ForEach-Object { if ($_ -like '`[*') { $_ } else { "`$$_" } }) -join ', '
         $body = "[CmdletBinding(SupportsShouldProcess)] param($params) "
         Set-Item -Path "function:global:$c" -Value ([scriptblock]::Create($body))
@@ -48,6 +49,8 @@ BeforeAll {
 }
 
 AfterAll {
+    # Do not leave the stubs shadowing the real Hyper-V cmdlets in the caller's session.
+    foreach ($c in $HyperVStubs.Keys) { Remove-Item -Path "function:global:$c" -ErrorAction SilentlyContinue }
     if (Test-Path $env:GUILDA_LOG_DIR) { Remove-Item $env:GUILDA_LOG_DIR -Recurse -Force }
     Remove-Item Env:GUILDA_LOG_DIR -ErrorAction SilentlyContinue
 }

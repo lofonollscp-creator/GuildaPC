@@ -25,7 +25,8 @@ $failures = [System.Collections.Generic.List[string]]::new()
 function Get-RepoFile {
     param([string[]]$Include)
     Get-ChildItem -Path $root -Recurse -File -Include $Include |
-        Where-Object { $_.FullName -notmatch '[\\/](\.git|node_modules|TestResults|out|work)[\\/]' }
+        # Match on the path relative to the repo: the CI checkout itself lives under .../work/...
+        Where-Object { $_.FullName.Substring($root.Length) -notmatch '[\\/](\.git|node_modules|TestResults|out|work)[\\/]' }
 }
 
 function Invoke-Lint {
