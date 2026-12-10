@@ -13,9 +13,9 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 
 | Milestone | Scope | State |
 |---|---|---|
-| **W0** | Repository, ADRs, ⚠️ verification, reproducible test VMs (Hyper-V + QEMU/KVM) | ✅ done (awaiting VM run on the owner's machine) |
-| W1 | Provisioning: `base` profile, privacy, branding, autounattend | ⏳ next |
-| W2 | Software profiles: office, web, dev | — |
+| **W0** | Repository, ADRs, ⚠️ verification, reproducible test VMs (Hyper-V + QEMU/KVM) | ✅ code done · ⏳ VM run on the owner's machine |
+| **W1** | Provisioning engine with journal/undo, `base` profile (privacy, Copilot/Recall off, branding), autounattend | ✅ code done · ⏳ VM acceptance |
+| W2 | Software profiles: office, web, dev | ⏳ next |
 | W3–W10 | ISO builder, AI core, privileged service, UI, MCP, pentest, self-modification, release | — |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
@@ -54,6 +54,16 @@ tools/vm/qemu/guilda-vm.sh baseline --name guilda-w0
 ```
 
 Step-by-step guides: [es](docs/user/es/vm-de-pruebas.md) · [en](docs/user/en/test-vm.md).
+
+## Applying the layer (W1)
+
+```powershell
+.\provisioning\Invoke-GuildaProvision.ps1 -Profile base -WhatIf   # preview
+.\provisioning\Invoke-GuildaProvision.ps1 -Profile base           # apply (elevated)
+.\provisioning\Invoke-GuildaProvision.ps1 -Undo                   # revert the last run
+```
+
+Guides: [es](docs/user/es/provisioning.md) · [en](docs/user/en/provisioning.md).
 
 ## Development
 

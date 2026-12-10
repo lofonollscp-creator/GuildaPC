@@ -50,6 +50,15 @@ function Invoke-Lint {
     } elseif ($script:CIMode) { $failures.Add('shellcheck not installed') }
     else { Write-Warning 'shellcheck not installed; skipping' }
 
+    Write-Host '== ruff (Python)' -ForegroundColor Cyan
+    $py = @(Get-RepoFile -Include '*.py')
+    if ($py.Count -eq 0) { Write-Host 'no Python files' }
+    elseif (Get-Command ruff -ErrorAction SilentlyContinue) {
+        & ruff check @($py.FullName)
+        if ($LASTEXITCODE -ne 0) { $failures.Add('ruff') }
+    } elseif ($script:CIMode) { $failures.Add('ruff not installed') }
+    else { Write-Warning 'ruff not installed; skipping' }
+
     Write-Host '== SPDX headers' -ForegroundColor Cyan
     $missing = Get-RepoFile -Include '*.ps1', '*.psm1', '*.sh', '*.py', '*.cs', '*.rs', '*.ts' |
         Where-Object { -not (Select-String -LiteralPath $_.FullName -Pattern 'SPDX-License-Identifier:' -SimpleMatch -List) }

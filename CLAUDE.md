@@ -60,3 +60,6 @@ pwsh ./build.ps1 -Task Test
 | Test VMs | `tools/vm/hyperv/`, `tools/vm/qemu/` |
 | Expected official ISO hashes | `builder/manifests/iso-hashes.json` |
 | Metrics experiments | `learning/metrics/` |
+| Provisioning engine / profiles | `provisioning/modules/Guilda.Provision/`, `provisioning/profiles/*.psd1` (ADR-0009) |
+| Unattended install generator | `provisioning/unattend/` |
+| Branding sources / generated assets | `provisioning/branding/` (`tools/branding/build_assets.py`) |

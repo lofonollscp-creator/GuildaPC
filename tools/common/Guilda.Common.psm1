@@ -41,13 +41,16 @@ function Write-GuildaLog {
         Logical component name; also selects the log file (<component>.log).
     .PARAMETER Data
         Optional hashtable of structured fields.
+    .PARAMETER NoConsole
+        Only write to the log file (for per-item audit entries already summarised on screen).
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory, Position = 0)][string]$Message,
         [ValidateSet('Debug', 'Info', 'Warning', 'Error')][string]$Level = 'Info',
         [ValidatePattern('^[a-z0-9][a-z0-9._-]{0,63}$')][string]$Component = 'guilda',
-        [hashtable]$Data
+        [hashtable]$Data,
+        [switch]$NoConsole
     )
 
     $minLevel = if ($env:GUILDA_LOG_LEVEL -and $script:LevelOrder.ContainsKey($env:GUILDA_LOG_LEVEL)) {
@@ -63,12 +66,12 @@ function Write-GuildaLog {
     if ($Data) { $entry.data = $Data }
 
     $line = "[$Component] $Message"
-    switch ($Level) {
+    if (-not $NoConsole) { switch ($Level) {
         'Debug' { Write-Debug $line }
         'Info' { Write-Information $line -InformationAction Continue }
         'Warning' { Write-Warning $line }
         'Error' { Write-Information "ERROR: $line" -InformationAction Continue }
-    }
+    } }
 
     if ($script:LevelOrder[$Level] -lt $script:LevelOrder[$minLevel]) { return }
     try {

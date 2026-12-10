@@ -8,7 +8,11 @@
 - [x] Métricas de referencia, diario Windows vs Linux, nota W0 con ejercicios
 - [ ] **Tú:** descargar la ISO de evaluación, crear la VM, instalar Windows, guardar `guilda-clean` y tomar las métricas `w0-clean`
 
-## W1 — Provisioning base
+## W1 — Provisioning base ✅ (código) · ⏳ (aceptación en VM)
+
+Hecho: motor con diario y undo (ADR-0009), perfil `base`, branding con tus recursos, generador de `autounattend.xml`, docs es/en y nota W1. Pendiente en la VM: idempotencia real, cuenta local en 26H2, Windows Update intacto y métricas `w1-base`.
+
+Plan original:
 
 1. `provisioning/Invoke-GuildaProvision.ps1`: orquestador idempotente (`-Profile`, `-WhatIf`, log, informe de cambios, detección de deriva).
 2. Módulo `Guilda.Provision` con recursos `Get/Test/Set` (registro, políticas, Appx, características opcionales).
