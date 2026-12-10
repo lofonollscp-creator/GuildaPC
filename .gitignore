@@ -55,3 +55,6 @@ Thumbs.db
 builder/drivers/*
 !builder/drivers/README.md
 *.egg-info/
+
+# Python coverage data
+.coverage
