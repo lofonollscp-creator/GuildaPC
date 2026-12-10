@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Guilda.PrivSvc.Core/Guilda.PrivSvc.Core.csproj" />
+    <Project Path="src/Guilda.PrivSvc/Guilda.PrivSvc.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Guilda.PrivSvc.Tests/Guilda.PrivSvc.Tests.csproj" />
+  </Folder>
+</Solution>

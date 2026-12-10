@@ -1,0 +1,22 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <!-- The Windows service: named pipe with a DACL, client identity checks and the real backends. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>Guilda.PrivSvc</RootNamespace>
+    <AssemblyName>GuildaPrivSvc</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <!-- Needed by the LibraryImport source generator for the few Win32 calls (NativeMethods.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
+    <PackageReference Include="System.Management" Version="10.0.16" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Guilda.PrivSvc.Core\Guilda.PrivSvc.Core.csproj" />
+  </ItemGroup>
+</Project>
