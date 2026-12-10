@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
+import shutil
 import struct
 import sys
 from pathlib import Path
@@ -15,6 +17,7 @@ import pytest
 
 from guilda_core.app import create_session
 from guilda_core.config import load_config
+from guilda_core.localrepo import LocalRepo
 from guilda_core.policy import Decision, Policy
 from guilda_core.privsvc import (
     MAX_MESSAGE_BYTES,
@@ -23,12 +26,20 @@ from guilda_core.privsvc import (
     PrivSvcUnavailable,
     _open_pipe,
     encode_frame,
+    format_build,
     format_plan,
     read_frame,
 )
 from guilda_core.session import Session
 from guilda_core.tools.base import RiskTier, Tool, ToolError, ToolRegistry
-from guilda_core.tools.system import SystemTools, registry_operation, service_operation, winget_operation
+from guilda_core.tools.system import (
+    SystemTools,
+    overlay_operation,
+    rebuild_operation,
+    registry_operation,
+    service_operation,
+    winget_operation,
+)
 from guilda_core.types import Text, ToolFinished, ToolStarted, ToolUse
 from guilda_core.undo import UndoJournal
 from tests.test_core import ScriptedProvider, run
@@ -43,6 +54,7 @@ class FakeService:
         self.requests: list[dict[str, Any]] = []
         self.consent = True
         self.down = False
+        self.build: dict[str, Any] = {"state": "idle"}
 
     def _plan(self, op: dict[str, Any]) -> dict[str, Any]:
         if op.get("value_name") == "SmartScreenEnabled":
@@ -82,6 +94,11 @@ class FakeService:
                                         "_target": plan["_target"], "_before": plan["changes"][0]["before"]})
                 self.state[plan["_target"]] = plan["_after"]
                 return {**base, "ok": True, "plan": public, "entry_id": entry_id}
+            if action == "build_status":
+                return {**base, "ok": True, "build": self.build}
+            if action == "build_cancel":
+                self.build = {**self.build, "message": "cancelling…"}
+                return {**base, "ok": True, "build": self.build}
             if action == "journal":
                 return {**base, "ok": True,
                         "entries": [{k: v for k, v in e.items() if not k.startswith("_")} for e in self.journal]}
@@ -284,9 +301,11 @@ def test_journal_tool(client: PrivSvcClient, service: FakeService) -> None:
 
 def test_tool_shapes(client: PrivSvcClient) -> None:
     tools = {t.name: t for t in SystemTools(client).tools()}
-    assert set(tools) == {"system_service", "system_policy", "system_package", "system_changes"}
-    assert all(t.tier == RiskTier.T2 and t.preview is not None for n, t in tools.items() if n != "system_changes")
-    assert tools["system_changes"].tier == RiskTier.T0
+    assert set(tools) == {"system_service", "system_policy", "system_package", "system_changes", "system_iso_rebuild",
+                          "system_iso_build_status"}
+    reads = {"system_changes", "system_iso_build_status"}
+    assert all(t.tier == RiskTier.T2 and t.preview is not None for n, t in tools.items() if n not in reads)
+    assert all(tools[n].tier == RiskTier.T0 for n in reads)
 
 # ------------------------------------------------------------------------------------------ session
 
@@ -350,3 +369,55 @@ def test_create_session_adds_system_tools_only_when_the_service_answers(
     without = create_session(config, provider="ollama", model="m", journal=UndoJournal(tmp_path), privsvc=client)
     assert without.tools.get("system_policy") is None
     assert not without.policy.privileged_service
+
+
+# ------------------------------------------------------------------------------------------ W9
+
+
+def test_iso_rebuild_operation_and_build_status(client: PrivSvcClient, service: FakeService) -> None:
+    assert rebuild_operation({"source_iso": r"D:\iso\w.iso", "edition": "Windows 11 Pro"}) == {
+        "kind": "iso.rebuild", "source_iso": r"D:\iso\w.iso", "edition": "Windows 11 Pro", "packages": []}
+    tools = {t.name: t for t in SystemTools(client).tools()}
+    assert "system_local_package" not in tools  # no local repository
+    assert tools["system_iso_build_status"].handler({}) == "no ISO build has run since the service started"
+    service.build = {"state": "running", "summary": "Build a GuildaOS ISO", "stage": "building",
+                     "log": [f"line {i}" for i in range(15)]}
+    text = tools["system_iso_build_status"].handler({})
+    assert "running" in text and "stage: building" in text and "| line 14" in text and "| line 4" not in text
+    service.build = {"state": "succeeded", "message": "done", "output_iso": r"C:\out\g.iso"}
+    assert "ISO: C:\\out\\g.iso (test it in a VM first)" in format_build(client.build_status())
+    assert client.build_cancel()["message"] == "cancelling…"
+    service.down = True
+    with pytest.raises(ToolError):
+        tools["system_iso_build_status"].handler({})
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_local_package_goes_to_the_overlay_inline(client: PrivSvcClient, service: FakeService, tmp_path: Path) -> None:
+    repo = LocalRepo(tmp_path / "repo", validator=lambda f: {"Name": f.name, "Version": "1.2.0", "Ok": True})
+    repo.init()
+    repo.write("Guilda.Local.MyTools", "package.psd1", "@{}\n")
+    op = overlay_operation(repo, {"package": "Guilda.Local.MyTools", "action": "apply"})
+    assert op["kind"] == "overlay.apply" and op["version"] == "1.2.0" and len(op["commit"]) == 40
+    assert [f["path"] for f in op["files"]] == ["package.psd1"]
+    assert overlay_operation(repo, {"package": "Guilda.Local.MyTools", "action": "remove"}) == {
+        "kind": "overlay.remove", "package": "Guilda.Local.MyTools"}
+    with pytest.raises(ToolError, match="does not exist"):
+        overlay_operation(repo, {"package": "Guilda.Local.Other", "action": "apply"})
+
+    tools = {t.name: t for t in SystemTools(client, repo).tools()}
+    tool = tools["system_local_package"]
+    assert tool.tier == RiskTier.T2
+    plan_text = tool.preview({"package": "Guilda.Local.MyTools", "action": "apply"}) if tool.preview else ""
+    assert "overlay.apply" in plan_text
+    assert "done" in tool.handler({"package": "Guilda.Local.MyTools", "action": "apply"})
+    sent = service.requests[-1]["operation"]
+    assert sent["files"][0]["data"] == base64.b64encode(b"@{}\n").decode()
+
+
+def test_frames_allow_a_package_but_not_more() -> None:
+    assert MAX_MESSAGE_BYTES == 1024 * 1024
+    big = {"data": "x" * (700 * 1024)}
+    assert read_frame(io.BytesIO(encode_frame(big))) == big
+    with pytest.raises(PrivSvcError):
+        encode_frame({"data": "x" * MAX_MESSAGE_BYTES})

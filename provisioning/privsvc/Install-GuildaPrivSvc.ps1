@@ -11,6 +11,11 @@
          inherited permissions (users cannot read or plant files there);
       4. registers the service as LocalSystem with a quoted path, a reduced privilege list (sc privs),
          recovery actions and a service DACL, and starts it.
+    W9 (ADR-0018) adds:
+      5. copies the ISO builder, the provisioning engine (with the local package checker) and its helpers
+         from -LayerSourcePath (this repository by default) to %ProgramFiles%\GuildaOS, admin-only;
+      6. creates %ProgramData%\GuildaOS\overlay\packages and %ProgramData%\GuildaOS\builds (SYSTEM and
+         Administrators only; Users may read finished ISOs in builds\out).
     -Uninstall stops and deletes the service and the program folder; the journal and audit log stay unless
     -RemoveData is given, and the group stays unless -RemoveGroup is given.
 .EXAMPLE
@@ -24,6 +29,7 @@
 param(
     [Parameter(Mandatory, ParameterSetName = 'Install')][string]$SourcePath,
     [Parameter(ParameterSetName = 'Install')][string[]]$Member = @(),
+    [Parameter(ParameterSetName = 'Install')][string]$LayerSourcePath = (Join-Path $PSScriptRoot '../..'),
     [Parameter(Mandatory, ParameterSetName = 'Uninstall')][switch]$Uninstall,
     [Parameter(ParameterSetName = 'Uninstall')][switch]$RemoveData,
     [Parameter(ParameterSetName = 'Uninstall')][switch]$RemoveGroup
@@ -42,6 +48,9 @@ $name = Get-GuildaPrivSvcName
 $group = Get-GuildaPrivSvcGroupName
 $installDir = Join-Path $env:ProgramFiles 'GuildaOS\privsvc'
 $dataDir = Join-Path $env:ProgramData 'GuildaOS\privsvc'
+$layerRoot = Join-Path $env:ProgramFiles 'GuildaOS'
+$overlayDir = Join-Path $env:ProgramData 'GuildaOS\overlay'
+$buildsDir = Join-Path $env:ProgramData 'GuildaOS\builds'
 $sc = Join-Path $env:SystemRoot 'System32\sc.exe'
 
 function Invoke-Sc {
@@ -66,6 +75,15 @@ if ($Uninstall) {
     Stop-AndRemoveService
     if ((Test-Path -LiteralPath $installDir) -and $PSCmdlet.ShouldProcess($installDir, 'Delete the program folder')) {
         Remove-Item -LiteralPath $installDir -Recurse -Force
+    }
+    foreach ($item in Get-GuildaPrivSvcLayerItem) {
+        $path = Join-Path $layerRoot $item
+        if ((Test-Path -LiteralPath $path) -and $PSCmdlet.ShouldProcess($path, 'Delete the builder and checker copy')) { Remove-Item -LiteralPath $path -Recurse -Force }
+    }
+    foreach ($dir in $overlayDir, $buildsDir) {
+        if ($RemoveData -and (Test-Path -LiteralPath $dir) -and $PSCmdlet.ShouldProcess($dir, 'Delete the local packages overlay / ISO builds')) {
+            Remove-Item -LiteralPath $dir -Recurse -Force
+        }
     }
     if ($RemoveData -and (Test-Path -LiteralPath $dataDir) -and $PSCmdlet.ShouldProcess($dataDir, 'Delete the journal and audit log')) {
         Remove-Item -LiteralPath $dataDir -Recurse -Force
@@ -111,19 +129,46 @@ if ($PSCmdlet.ShouldProcess($installDir, "Copy the service from $source")) {
     if (-not (Test-GuildaPrivSvcAclAdminOnlyWrite -Sddl $sddl -ExtraSid $groupSid)) { throw "$installDir is writable by non-administrators: $sddl" }
 }
 
-# 3. Data folder
-if ($PSCmdlet.ShouldProcess($dataDir, 'Create the data folder owned by SYSTEM')) {
-    if (Test-Path -LiteralPath $dataDir) {
-        $item = Get-Item -LiteralPath $dataDir -Force
-        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$dataDir is a link; refusing to use it." }
-        $owner = (Get-Acl -LiteralPath $dataDir).GetOwner([Security.Principal.SecurityIdentifier]).Value
-        if (-not (Test-GuildaPrivSvcTrustedOwner -OwnerSid $owner)) { throw "$dataDir already exists and is owned by $owner; check and remove it by hand." }
+# 3. Data folders: the journal, then (W9) the overlay and ISO builds. A folder that already exists must not be a
+# link and must belong to SYSTEM, Administrators or TrustedInstaller, so no user can have prepared it.
+function Initialize-SystemFolder {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Path, [string]$Sddl)
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Create the folder owned by SYSTEM')) { return }
+    if (Test-Path -LiteralPath $Path) {
+        $item = Get-Item -LiteralPath $Path -Force
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "$Path is a link; refusing to use it." }
+        $owner = (Get-Acl -LiteralPath $Path).GetOwner([Security.Principal.SecurityIdentifier]).Value
+        if (-not (Test-GuildaPrivSvcTrustedOwner -OwnerSid $owner)) { throw "$Path already exists and is owned by $owner; check and remove it by hand." }
     } else {
-        $null = New-Item -ItemType Directory -Path $dataDir -Force
+        $null = New-Item -ItemType Directory -Path $Path -Force
     }
-    $acl = Get-Acl -LiteralPath $dataDir
-    $acl.SetSecurityDescriptorSddlForm((Get-GuildaPrivSvcDataSddl))
-    Set-Acl -LiteralPath $dataDir -AclObject $acl
+    $acl = Get-Acl -LiteralPath $Path
+    $acl.SetSecurityDescriptorSddlForm($Sddl)
+    Set-Acl -LiteralPath $Path -AclObject $acl
+}
+Initialize-SystemFolder -Path $dataDir -Sddl (Get-GuildaPrivSvcDataSddl)
+Initialize-SystemFolder -Path $overlayDir -Sddl (Get-GuildaPrivSvcOverlaySddl)
+Initialize-SystemFolder -Path (Join-Path $overlayDir 'packages') -Sddl (Get-GuildaPrivSvcOverlaySddl)
+Initialize-SystemFolder -Path $buildsDir -Sddl (Get-GuildaPrivSvcOverlaySddl)
+Initialize-SystemFolder -Path (Join-Path $buildsDir 'out') -Sddl (Get-GuildaPrivSvcBuildOutputSddl)
+
+# 3b. What the service runs for W9: builder and package checker, admin-only like the service itself.
+$layerSource = (Resolve-Path -LiteralPath $LayerSourcePath).ProviderPath
+foreach ($item in Get-GuildaPrivSvcLayerItem) {
+    $from = Join-Path $layerSource $item
+    if (-not (Test-Path -LiteralPath $from)) { throw "$from is missing: give -LayerSourcePath the root of the GuildaOS repository." }
+}
+if ($PSCmdlet.ShouldProcess($layerRoot, "Copy the builder and the local package checker from $layerSource")) {
+    $groupSid = (New-Object Security.Principal.NTAccount $group).Translate([Security.Principal.SecurityIdentifier]).Value
+    foreach ($item in Get-GuildaPrivSvcLayerItem) {
+        $to = Join-Path $layerRoot $item
+        if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $to) -Force
+        Copy-Item -LiteralPath (Join-Path $layerSource $item) -Destination $to -Recurse -Force
+        $sddl = (Get-Acl -LiteralPath $to).Sddl
+        if (-not (Test-GuildaPrivSvcAclAdminOnlyWrite -Sddl $sddl -ExtraSid $groupSid)) { throw "$to is writable by non-administrators: $sddl" }
+    }
 }
 
 # 4. Service

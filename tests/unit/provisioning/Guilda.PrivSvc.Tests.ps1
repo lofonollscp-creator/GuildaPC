@@ -59,6 +59,28 @@ Describe 'GuildaPrivSvc install settings' {
     }
 }
 
+Describe 'W9 overlay, builds and layer' {
+    It 'keeps the overlay to SYSTEM and administrators, with no inherited entries' {
+        $sddl = Get-GuildaPrivSvcOverlaySddl
+        $sddl | Should -BeLike 'O:SYG:SYD:PAI*'
+        $sddl | Should -Not -Match ';;;(BU|AU|WD|IU)\)'
+        Test-GuildaPrivSvcAclAdminOnlyWrite -Sddl $sddl | Should -BeTrue
+    }
+    It 'lets users only read finished ISOs' {
+        $sddl = Get-GuildaPrivSvcBuildOutputSddl
+        $sddl | Should -Match '\(A;OICI;FRFX;;;BU\)'
+        Test-GuildaPrivSvcAclAdminOnlyWrite -Sddl $sddl | Should -BeTrue
+    }
+    It 'copies the builder, the provisioning engine with the checker, its helpers and the analyzer settings' {
+        $items = Get-GuildaPrivSvcLayerItem
+        $items | Should -Be @('builder', 'provisioning', 'tools/common', 'PSScriptAnalyzerSettings.psd1')
+        $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+        foreach ($i in $items) { Join-Path $root $i | Should -Exist }
+        Join-Path $root 'provisioning/local/Test-GuildaLocalPackage.ps1' | Should -Exist
+        Join-Path $root 'builder/New-GuildaIso.ps1' | Should -Exist
+    }
+}
+
 Describe 'Test-GuildaPrivSvcAclAdminOnlyWrite' {
     It 'accepts the usual Program Files ACL' {
         $pf = 'O:SYG:SYD:AI(A;ID;FA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;OICIIOID;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)(A;ID;0x1200a9;;;AC)'

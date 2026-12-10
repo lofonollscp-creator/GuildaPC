@@ -115,10 +115,58 @@ public sealed class SystemClock : IClock
     public DateTimeOffset Now => DateTimeOffset.UtcNow;
 }
 
+/// <summary>
+/// The machine overlay (W9, ADR-0018): %ProgramData%\GuildaOS\overlay\packages, admin-only, written only by
+/// the service. Each package is a folder of files exactly as the user's repository holds them.
+/// </summary>
+public interface IOverlayBackend
+{
+    /// <summary>The package's files (sorted by path), or null when it is not in the overlay.</summary>
+    IReadOnlyList<OverlayFile>? Read(string package);
+
+    /// <summary>Replace the package with exactly these files (all at once: a failure leaves the old one).</summary>
+    void Write(string package, IReadOnlyList<OverlayFile> files);
+
+    /// <summary>Delete the package; no error when it is already gone.</summary>
+    void Remove(string package);
+
+    /// <summary>Names of the packages in the overlay.</summary>
+    IReadOnlyList<string> List();
+
+    /// <summary>
+    /// The content checks of Test-GuildaLocalPackage (settings, forbidden code; the package is only parsed,
+    /// never run). Returns the problems; empty means valid.
+    /// </summary>
+    IReadOnlyList<string> Check(string package, IReadOnlyList<OverlayFile> files);
+}
+
+/// <summary>What iso.rebuild asks the builder for. Output folder, work folder and options are the service's.</summary>
+public sealed record BuildRequest(string Id, string SourceIso, string Edition, IReadOnlyList<string> Packages);
+
+public interface IBuildBackend
+{
+    BuildStatus Status();
+
+    /// <summary>Start the build in the background; throws Conflict when one is already running.</summary>
+    void Start(BuildRequest request, string summary);
+
+    /// <summary>Ask the running build to stop; false when none is running.</summary>
+    bool Cancel();
+}
+
 public sealed record Backends(
     IServiceBackend Services,
     IRegistryBackend Registry,
     IWingetBackend Winget,
     IRestorePoints RestorePoints,
     IConsent Consent,
-    IClock Clock);
+    IClock Clock,
+    IOverlayBackend? Overlay = null,
+    IBuildBackend? Builds = null)
+{
+    public IOverlayBackend RequireOverlay() =>
+        Overlay ?? throw new PrivSvcException(ErrorCode.Failed, "the overlay is not available in this service");
+
+    public IBuildBackend RequireBuilds() =>
+        Builds ?? throw new PrivSvcException(ErrorCode.Failed, "ISO builds are not available in this service");
+}

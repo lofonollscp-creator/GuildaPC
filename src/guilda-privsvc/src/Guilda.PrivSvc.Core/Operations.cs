@@ -13,7 +13,8 @@ public sealed record Snapshot(
     RegValue? Value = null,
     string? FirstMissingKey = null,
     string? InstalledVersion = null,
-    bool Exists = true);
+    bool Exists = true,
+    IReadOnlyList<OverlayFile>? Files = null);
 
 public abstract class Op
 {
@@ -24,14 +25,24 @@ public abstract class Op
     public const string RegistryDeleteValue = "registry.delete_value";
     public const string WingetInstall = "winget.install";
     public const string WingetUninstall = "winget.uninstall";
+    public const string OverlayApply = "overlay.apply";
+    public const string OverlayRemove = "overlay.remove";
+    public const string IsoRebuild = "iso.rebuild";
 
     public static readonly IReadOnlyList<string> Kinds =
-        [ServiceStart, ServiceStop, ServiceSetStart, RegistrySet, RegistryDeleteValue, WingetInstall, WingetUninstall];
+        [ServiceStart, ServiceStop, ServiceSetStart, RegistrySet, RegistryDeleteValue, WingetInstall, WingetUninstall,
+         OverlayApply, OverlayRemove, IsoRebuild];
 
     public abstract string Kind { get; }
 
     /// <summary>One line, shown in the consent dialog and the journal.</summary>
     public abstract string Summary { get; }
+
+    /// <summary>
+    /// Whether a System Restore point is made first. Not for changes that only write GuildaOS's own files
+    /// (the overlay, a new ISO): a restore point would not cover them and their undo is exact.
+    /// </summary>
+    public virtual bool NeedsRestorePoint => true;
 
     /// <summary>The validated operation in wire form (canonical: what is hashed and journaled).</summary>
     public abstract Operation ToWire();
@@ -64,6 +75,9 @@ public abstract class Op
             RegistryDeleteValue => RegistryDeleteOp.Create(op, b),
             WingetInstall => WingetInstallOp.Create(op),
             WingetUninstall => WingetUninstallOp.Create(op),
+            OverlayApply => OverlayApplyOp.Create(op, b),
+            OverlayRemove => OverlayRemoveOp.Create(op, b),
+            IsoRebuild => IsoRebuildOp.Create(op, b),
             _ => throw new PrivSvcException(ErrorCode.InvalidArgument,
                 $"unknown kind '{op.Kind}'; supported: {string.Join(", ", Kinds)}"),
         };
@@ -82,6 +96,12 @@ public abstract class Op
             ["lines"] = op.Lines is not null,
             ["package_id"] = op.PackageId is not null,
             ["version"] = op.Version is not null,
+            ["package"] = op.Package is not null,
+            ["commit"] = op.Commit is not null,
+            ["files"] = op.Files is not null,
+            ["source_iso"] = op.SourceIso is not null,
+            ["edition"] = op.Edition is not null,
+            ["packages"] = op.Packages is not null,
         };
         var extra = set.Where(kv => kv.Value && !allowed.Contains(kv.Key)).Select(kv => kv.Key).ToList();
         if (extra.Count > 0)

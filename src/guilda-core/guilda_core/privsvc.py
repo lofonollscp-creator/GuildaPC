@@ -16,7 +16,8 @@ from typing import Any, BinaryIO
 
 PROTOCOL_VERSION = 1
 PIPE_PATH = r"\\.\pipe\GuildaPrivSvc"
-MAX_MESSAGE_BYTES = 64 * 1024
+# 1 MiB: overlay.apply carries a local package inline (W9).
+MAX_MESSAGE_BYTES = 1024 * 1024
 
 
 class PrivSvcError(Exception):
@@ -117,6 +118,30 @@ class PrivSvcClient:
     def journal(self) -> list[dict[str, Any]]:
         entries: list[dict[str, Any]] = self.call("journal").get("entries", [])
         return entries
+
+    def build_status(self) -> dict[str, Any]:
+        build: dict[str, Any] = self.call("build_status").get("build", {})
+        return build
+
+    def build_cancel(self) -> dict[str, Any]:
+        build: dict[str, Any] = self.call("build_cancel").get("build", {})
+        return build
+
+
+def format_build(build: dict[str, Any]) -> str:
+    """The ISO build job as the user should read it."""
+    state = build.get("state", "idle")
+    if state == "idle":
+        return "no ISO build has run since the service started"
+    lines = [f"{build.get('summary') or 'ISO build'}: {state}"]
+    if build.get("stage"):
+        lines.append(f"  stage: {build['stage']}")
+    if build.get("message"):
+        lines.append(f"  {build['message']}")
+    if build.get("output_iso"):
+        lines.append(f"  ISO: {build['output_iso']} (test it in a VM first)")
+    lines += [f"  | {line}" for line in (build.get("log") or [])[-10:]]
+    return "\n".join(lines)
 
 
 def format_plan(plan: dict[str, Any]) -> str:

@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from guilda_core.privsvc import PrivSvcClient, PrivSvcError, format_plan
+from guilda_core.localrepo import LocalRepo, LocalRepoError
+from guilda_core.privsvc import PrivSvcClient, PrivSvcError, format_build, format_plan
 from guilda_core.tools.base import RiskTier, Tool, ToolError
 
 START_TYPES = ["automatic", "automatic_delayed", "manual", "disabled"]
@@ -59,11 +60,33 @@ def winget_operation(args: dict[str, Any]) -> dict[str, Any]:
     return op
 
 
+def overlay_operation(repo: LocalRepo, args: dict[str, Any]) -> dict[str, Any]:
+    """overlay.apply with the package's committed, checked files inline; overlay.remove by name."""
+    if args["action"] == "remove":
+        return {"kind": "overlay.remove", "package": args["package"]}
+    try:
+        wire = repo.package(args["package"])
+    except LocalRepoError as exc:
+        raise ToolError(str(exc)) from exc
+    op: dict[str, Any] = {"kind": "overlay.apply", "package": wire["package"], "files": wire["files"]}
+    if wire["version"]:
+        op["version"] = wire["version"]
+    if wire["commit"]:
+        op["commit"] = wire["commit"]
+    return op
+
+
+def rebuild_operation(args: dict[str, Any]) -> dict[str, Any]:
+    return {"kind": "iso.rebuild", "source_iso": args["source_iso"], "edition": args["edition"],
+            "packages": list(args.get("packages", []))}
+
+
 class SystemTools:
     """Builds the T2 tools around one client; remembers the plan each approval was given for."""
 
-    def __init__(self, client: PrivSvcClient) -> None:
+    def __init__(self, client: PrivSvcClient, local: LocalRepo | None = None) -> None:
         self.client = client
+        self.local = local
         self._approved: dict[str, str] = {}
 
     @staticmethod
@@ -103,6 +126,12 @@ class SystemTools:
         if not entries:
             return "no system changes recorded"
         return "\n".join(f"{e['id']}  {e['status']:<8} {e['at']}  {e['user']}  {e['summary']}" for e in entries)
+
+    def build_status(self, _: dict[str, Any]) -> str:
+        try:
+            return format_build(self.client.build_status())
+        except PrivSvcError as exc:
+            raise ToolError(str(exc)) from exc
 
     def _tool(self, name: str, description: str, schema: dict[str, Any],
               build: Any) -> Tool:
@@ -152,9 +181,45 @@ class SystemTools:
                  "required": ["package_id", "action"], "additionalProperties": False},
                 winget_operation,
             ),
+            *self._local_tools(),
             Tool(
                 "system_changes", "List the recent system changes made through GuildaPrivSvc and their status.",
                 {"type": "object", "properties": {}, "additionalProperties": False},
                 RiskTier.T0, True, self.journal, needs_privileges=True,
             ),
         ]
+
+    def _local_tools(self) -> list[Tool]:
+        """W9: the overlay and ISO builds (ADR-0018). Packages come from the user's local repository."""
+        tools: list[Tool] = []
+        if self.local is not None and self.local.exists():
+            repo = self.local
+            tools.append(self._tool(
+                "system_local_package",
+                "Put a checked, committed local package (Guilda.Local.<Name>) into this PC's GuildaOS overlay, or"
+                " remove it. The overlay is what this PC's provisioning and its rebuilt ISOs include; nothing else"
+                " changes until the user applies it with Invoke-GuildaProvision -LocalPackage.",
+                {"type": "object", "properties": {
+                    "package": {"type": "string", "description": "Guilda.Local.<Name>"},
+                    "action": {"type": "string", "enum": ["apply", "remove"]}},
+                 "required": ["package", "action"], "additionalProperties": False},
+                lambda a: overlay_operation(repo, a),
+            ))
+        tools.append(self._tool(
+            "system_iso_rebuild",
+            "Build a GuildaOS installation ISO from the user's official Windows 11 ISO (checked against the official"
+            " hashes) with local packages from the overlay. Runs in the background for a long time; the new ISO"
+            " goes to %ProgramData%\\GuildaOS\\builds\\out and must be tried in a VM first. No autounattend.",
+            {"type": "object", "properties": {
+                "source_iso": {"type": "string", "description": "Local path, e.g. D:\\iso\\Win11_26H2_Spanish_x64.iso"},
+                "edition": {"type": "string", "description": "Image name, e.g. Windows 11 Pro"},
+                "packages": {"type": "array", "items": {"type": "string"}, "description": "Packages in the overlay"}},
+             "required": ["source_iso", "edition"], "additionalProperties": False},
+            rebuild_operation,
+        ))
+        tools.append(Tool(
+            "system_iso_build_status", "State, stage and last log lines of the ISO build.",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            RiskTier.T0, True, self.build_status, needs_privileges=True,
+        ))
+        return tools

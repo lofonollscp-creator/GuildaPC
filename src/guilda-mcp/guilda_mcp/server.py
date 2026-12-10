@@ -60,10 +60,10 @@ def build_tools(config: CoreConfig, *, base: Path | None = None, journal: UndoJo
     tools = ToolRegistry(builtin_tools(write_root=config.write_root, journal=journal or UndoJournal(), base=base))
     client = privsvc or PrivSvcClient(origin=ORIGIN)
     privileged = client.available()
-    if privileged:
-        for tool in SystemTools(client).tools():
-            tools.add(tool)
     local = open_local_repo(config)
+    if privileged:
+        for tool in SystemTools(client, local).tools():
+            tools.add(tool)
     if local.exists():
         for tool in LocalTools(local).tools():
             tools.add(tool)

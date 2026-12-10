@@ -13,7 +13,8 @@ namespace Guilda.PrivSvc.Core;
 public static class Protocol
 {
     public const int Version = 1;
-    public const int MaxMessageBytes = 64 * 1024;
+    // 1 MiB: an overlay.apply request carries a local package inline (at most 512 KiB before base64).
+    public const int MaxMessageBytes = 1024 * 1024;
     public const string PipeName = "GuildaPrivSvc";
 
     public static readonly JsonSerializerOptions Json = new()
@@ -113,6 +114,8 @@ public enum RequestAction
     Apply,
     Undo,
     Journal,
+    BuildStatus,
+    BuildCancel,
 }
 
 /// <summary>One call. <c>Origin</c> says where the request came from; it is shown in the consent dialog.</summary>
@@ -128,7 +131,7 @@ public sealed record Request(
 /// <summary>
 /// A typed operation. Only the fields of its kind may be set; the validator refuses the rest.
 /// Kinds: service.start, service.stop, service.set_start, registry.set, registry.delete_value,
-/// winget.install, winget.uninstall.
+/// winget.install, winget.uninstall, overlay.apply, overlay.remove, iso.rebuild.
 /// </summary>
 public sealed record Operation(
     string Kind,
@@ -140,7 +143,16 @@ public sealed record Operation(
     string? Data = null,
     IReadOnlyList<string>? Lines = null,
     string? PackageId = null,
-    string? Version = null);
+    string? Version = null,
+    string? Package = null,
+    string? Commit = null,
+    IReadOnlyList<OverlayFile>? Files = null,
+    string? SourceIso = null,
+    string? Edition = null,
+    IReadOnlyList<string>? Packages = null);
+
+/// <summary>One file of a local package: its path inside the package, SHA-256 (hex) and content (base64).</summary>
+public sealed record OverlayFile(string Path, string Sha256, string Data);
 
 public enum StartType
 {
@@ -187,7 +199,29 @@ public sealed record Response(
     Plan? Plan = null,
     string? EntryId = null,
     IReadOnlyList<JournalSummary>? Entries = null,
-    string? ServiceVersion = null);
+    string? ServiceVersion = null,
+    BuildStatus? Build = null);
+
+public enum BuildState
+{
+    Idle,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+/// <summary>The ISO build job (one at a time): its state, the stage it is in and the last lines of its log.</summary>
+public sealed record BuildStatus(
+    BuildState State,
+    string? Id = null,
+    string? Summary = null,
+    string? Stage = null,
+    string? Message = null,
+    DateTimeOffset? StartedAt = null,
+    DateTimeOffset? FinishedAt = null,
+    string? OutputIso = null,
+    IReadOnlyList<string>? Log = null);
 
 public enum ErrorCode
 {

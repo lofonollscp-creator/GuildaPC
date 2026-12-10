@@ -8,6 +8,7 @@ import shutil
 import sys
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from typing import ClassVar
 
 import keyring
 import pytest
@@ -337,3 +338,49 @@ def test_local_init_list_history_undo_delete(monkeypatch: pytest.MonkeyPatch, tm
     assert call("local", "undo", text.split("commit ")[1][:12])[0] == 0
     assert call("local", "undo", commit[:12])[0] == 0
     assert call("local", "undo")[0] == 2
+
+
+class StubPrivSvc:
+    """The calls 'guilda local apply/build' make, answered like GuildaPrivSvc."""
+
+    sent: ClassVar[list[tuple[str, dict[str, object]]]] = []
+
+    def __init__(self, origin: str = "") -> None:
+        self.origin = origin
+
+    def plan(self, op: dict[str, object]) -> dict[str, object]:
+        StubPrivSvc.sent.append(("plan", op))
+        return {"summary": f"{op['kind']} plan", "changes": [{"target": "t", "before": "a", "after": "b"}],
+                "no_change": False, "undo": "-", "restore_point": "not needed", "hash": "h" * 64}
+
+    def apply(self, op: dict[str, object], plan_hash: str) -> dict[str, object]:
+        StubPrivSvc.sent.append(("apply", op))
+        return {"entry_id": "20261210-090000-00001-abcdef"}
+
+    def build_status(self) -> dict[str, object]:
+        return {"state": "running", "summary": "Build", "stage": "building"}
+
+    def build_cancel(self) -> dict[str, object]:
+        return {"state": "running", "message": "cancelling…"}
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_local_apply_and_build_go_through_the_service(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                                      capsys: pytest.CaptureFixture[str]) -> None:
+    repo = LocalRepo(tmp_path / "repo", validator=lambda f: {"Name": f.name, "Version": "1.0.0", "Ok": True})
+    repo.init()
+    repo.write("Guilda.Local.MyTools", "package.psd1", "@{}\n")
+    monkeypatch.setattr(cli, "open_local_repo", lambda config: repo)
+    monkeypatch.setattr(cli, "PrivSvcClient", StubPrivSvc)
+    StubPrivSvc.sent.clear()
+    code, text = call("local", "apply", "Guilda.Local.MyTools")
+    assert code == 0 and "overlay.apply plan" in text and "Confirm in the Windows dialog" in text
+    assert [k for k, _ in StubPrivSvc.sent] == ["plan", "apply"]
+    code, text = call("local", "build", "Guilda.Local.MyTools", "--iso", r"D:\iso\w.iso", "--edition", "Windows 11 Pro")
+    assert code == 0 and "build-status" in text
+    assert StubPrivSvc.sent[-1][1]["packages"] == ["Guilda.Local.MyTools"]
+    assert "stage: building" in call("local", "build-status")[1]
+    assert "cancelling" in call("local", "build-cancel")[1]
+    assert call("local", "build", "--iso", r"D:\iso\w.iso")[0] == 2
+    assert call("local", "apply", "Guilda.Local.Other")[0] == 2
+    assert "does not exist" in capsys.readouterr().err

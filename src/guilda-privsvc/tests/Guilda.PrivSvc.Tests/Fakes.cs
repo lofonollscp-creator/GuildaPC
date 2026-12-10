@@ -139,6 +139,36 @@ internal sealed class FakeClock : IClock
     public DateTimeOffset Now { get; set; } = new(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
 }
 
+internal sealed class FakeOverlay : IOverlayBackend
+{
+    public Dictionary<string, IReadOnlyList<OverlayFile>> Packages { get; } = new(StringComparer.Ordinal);
+    public List<string> Problems { get; } = [];
+    public int Checks { get; private set; }
+    public bool FailNextWrite { get; set; }
+
+    public IReadOnlyList<OverlayFile>? Read(string package) => Packages.GetValueOrDefault(package);
+
+    public void Write(string package, IReadOnlyList<OverlayFile> files)
+    {
+        if (FailNextWrite)
+        {
+            FailNextWrite = false;
+            throw new IOException("disk full (fake)");
+        }
+        Packages[package] = [.. files];
+    }
+
+    public void Remove(string package) => Packages.Remove(package);
+
+    public IReadOnlyList<string> List() => [.. Packages.Keys.Order(StringComparer.Ordinal)];
+
+    public IReadOnlyList<string> Check(string package, IReadOnlyList<OverlayFile> files)
+    {
+        Checks++;
+        return [.. Problems];
+    }
+}
+
 internal sealed class World : IDisposable
 {
     public FakeServices Services { get; } = new();
@@ -147,6 +177,10 @@ internal sealed class World : IDisposable
     public FakeRestorePoints RestorePoints { get; } = new();
     public FakeConsent Consent { get; } = new();
     public FakeClock Clock { get; } = new();
+    public FakeOverlay Overlay { get; } = new();
+    public List<BuildRequest> BuildsStarted { get; } = [];
+    public Action<BuildRequest, BuildProgress> BuildBody { get; set; } = (_, _) => { };
+    public BuildJobs Builds { get; }
     public string Dir { get; } = Path.Combine(Path.GetTempPath(), "guilda-privsvc-" + Guid.NewGuid().ToString("N"));
     public ClientInfo Client { get; } = new("S-1-5-21-1-2-3-1001", @"PC\ana", 1);
     public Backends Backends { get; }
@@ -154,7 +188,8 @@ internal sealed class World : IDisposable
 
     public World()
     {
-        Backends = new Backends(Services, Registry, Winget, RestorePoints, Consent, Clock);
+        Builds = new BuildJobs((r, p) => { BuildsStarted.Add(r); BuildBody(r, p); }, Clock);
+        Backends = new Backends(Services, Registry, Winget, RestorePoints, Consent, Clock, Overlay, Builds);
         Engine = new Engine(Backends, Dir);
     }
 
@@ -178,6 +213,7 @@ internal sealed class World : IDisposable
 
     public void Dispose()
     {
+        Builds.Dispose();
         if (Directory.Exists(Dir))
         {
             Directory.Delete(Dir, recursive: true);

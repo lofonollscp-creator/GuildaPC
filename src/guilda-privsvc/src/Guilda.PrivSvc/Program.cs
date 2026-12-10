@@ -28,8 +28,11 @@ if (args.Length > 0 && args[0] == "--verify-audit")
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(o => o.ServiceName = "GuildaPrivSvc");
-builder.Services.AddSingleton(new Backends(
-    new ServiceBackend(), new RegistryBackend(), new WingetBackend(), new RestorePoints(), new ConsentDialog(), new SystemClock()));
+var clock = new SystemClock();
+builder.Services.AddSingleton(new BuildJobs(IsoBuildJob.Run, clock));
+builder.Services.AddSingleton(sp => new Backends(
+    new ServiceBackend(), new RegistryBackend(), new WingetBackend(), new RestorePoints(), new ConsentDialog(), clock,
+    new OverlayBackend(), sp.GetRequiredService<BuildJobs>()));
 builder.Services.AddSingleton(sp => new Engine(sp.GetRequiredService<Backends>(), dataDirectory));
 builder.Services.AddHostedService<PipeServer>();
 await builder.Build().RunAsync().ConfigureAwait(false);

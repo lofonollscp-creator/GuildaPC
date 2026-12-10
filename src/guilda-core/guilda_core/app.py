@@ -68,7 +68,7 @@ def create_session(config: CoreConfig, *, provider: str | None = None, model: st
     client = privsvc or PrivSvcClient(origin="guilda chat")
     privileged = with_tools and client.available()
     if privileged:
-        for tool in SystemTools(client).tools():
+        for tool in SystemTools(client, local).tools():
             tools.add(tool)
     # The first route that opens (the others are opened only when needed). A chosen provider without a
     # key is skipped in favour of the chain, and the session says so.

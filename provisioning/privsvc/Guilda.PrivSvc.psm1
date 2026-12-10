@@ -90,6 +90,36 @@ function Get-GuildaPrivSvcDataSddl {
     'O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FRFX;;;BA)'
 }
 
+function Get-GuildaPrivSvcOverlaySddl {
+    <#
+    .SYNOPSIS
+        W9 overlay (%ProgramData%\GuildaOS\overlay) and build work folders: owned by SYSTEM, inheritance cut,
+        SYSTEM and Administrators full control, nobody else. Only the service writes local packages there.
+    #>
+    [OutputType([string])]
+    param()
+    'O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)'
+}
+
+function Get-GuildaPrivSvcBuildOutputSddl {
+    <# .SYNOPSIS Finished ISOs (%ProgramData%\GuildaOS\builds\out): as the overlay, plus read for Users to copy them. #>
+    [OutputType([string])]
+    param()
+    'O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)'
+}
+
+function Get-GuildaPrivSvcLayerItem {
+    <#
+    .SYNOPSIS
+        What the service runs for W9, copied from the repository to %ProgramFiles%\GuildaOS (admin-only): the
+        ISO builder, the provisioning engine with the package checker, its shared helpers and the analyzer
+        settings. Paths are relative to the repository root and to %ProgramFiles%\GuildaOS.
+    #>
+    [OutputType([string[]])]
+    param()
+    @('builder', 'provisioning', 'tools/common', 'PSScriptAnalyzerSettings.psd1')
+}
+
 function Test-GuildaPrivSvcTrustedOwner {
     <#
     .SYNOPSIS
@@ -130,6 +160,7 @@ function Test-GuildaPrivSvcAclAdminOnlyWrite {
     $true
 }
 
-Export-ModuleMember -Function Get-GuildaPrivSvcName, Get-GuildaPrivSvcGroupName, Get-GuildaPrivSvcPrivilege,
+Export-ModuleMember -Function Get-GuildaPrivSvcOverlaySddl, Get-GuildaPrivSvcBuildOutputSddl, Get-GuildaPrivSvcLayerItem,
+    Get-GuildaPrivSvcName, Get-GuildaPrivSvcGroupName, Get-GuildaPrivSvcPrivilege,
     Get-GuildaPrivSvcBinaryPath, Get-GuildaPrivSvcScArgument, Get-GuildaPrivSvcServiceSddl, Get-GuildaPrivSvcDataSddl,
     Test-GuildaPrivSvcTrustedOwner, Test-GuildaPrivSvcAclAdminOnlyWrite

@@ -13,13 +13,14 @@ from typing import Any, TextIO
 from guilda_core import credentials
 from guilda_core.app import create_session, open_local_repo, open_provider
 from guilda_core.config import UI_FRONTENDS, ConfigError, CoreConfig, default_paths, load_config, set_string
-from guilda_core.localrepo import ensure_module_path
+from guilda_core.localrepo import LocalRepo, ensure_module_path
 from guilda_core.pricing import BUILTIN, FREE_PROVIDERS, PRICES_SOURCE, PRICES_VERIFIED_ON, Price, format_spend
-from guilda_core.privsvc import PrivSvcClient, PrivSvcError
+from guilda_core.privsvc import PrivSvcClient, PrivSvcError, format_build, format_plan
 from guilda_core.providers.base import available_providers
 from guilda_core.scope import ScopeEntry, ScopeStore
 from guilda_core.session import Session
-from guilda_core.tools.base import Tool
+from guilda_core.tools.base import Tool, ToolError
+from guilda_core.tools.system import overlay_operation, rebuild_operation
 from guilda_core.types import Completed, ProviderError, ProviderSwitched, TextDelta, ToolFinished, ToolStarted
 from guilda_core.undo import UndoJournal
 
@@ -297,6 +298,8 @@ def cmd_local(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
         for row in repo.history(args.limit):
             out.write(f"{row['commit'][:12]}  {row['at']}  {row['author']}: {row['subject']}\n")
         return 0
+    if args.action in ("apply", "unapply", "build", "build-status", "build-cancel"):
+        return _local_system(repo, args, out)
     if not args.target:
         raise ValueError(f"usage: guilda local {args.action} {'COMMIT' if args.action == 'undo' else 'PACKAGE'}")
     if args.action == "validate":
@@ -313,6 +316,46 @@ def cmd_local(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
     # delete: the whole package, as one commit (undo brings it back)
     commit = repo.delete(args.target, "", "deleted by the user with 'guilda local delete'")
     out.write(f"Deleted {args.target} in commit {commit[:12]} ('guilda local undo {commit[:12]}' brings it back).\n")
+    return 0
+
+
+def _local_system(repo: LocalRepo, args: argparse.Namespace, out: TextIO) -> int:
+    """Overlay and ISO builds through GuildaPrivSvc: the plan is shown here, then Windows asks to confirm."""
+    client = PrivSvcClient(origin="guilda local")
+    try:
+        if args.action == "build-status":
+            out.write(format_build(client.build_status()) + "\n")
+            return 0
+        if args.action == "build-cancel":
+            out.write(format_build(client.build_cancel()) + "\n")
+            return 0
+        packages = [args.target, *args.more] if args.target else []
+        if args.action == "build":
+            if not args.iso or not args.edition:
+                raise ValueError("usage: guilda local build [PACKAGE...] --iso D:\\iso\\win11.iso"
+                                 " --edition 'Windows 11 Pro'")
+            op = rebuild_operation({"source_iso": args.iso, "edition": args.edition, "packages": packages})
+        else:
+            if len(packages) != 1:
+                raise ValueError(f"usage: guilda local {args.action} PACKAGE")
+            action = "apply" if args.action == "apply" else "remove"
+            try:
+                op = overlay_operation(repo, {"package": packages[0], "action": action})
+            except ToolError as exc:
+                raise ValueError(str(exc)) from exc
+        plan = client.plan(op)
+        out.write(format_plan(plan) + "\n")
+        if plan.get("no_change"):
+            return 0
+        out.write("Confirm in the Windows dialog...\n")
+        out.flush()
+        response = client.apply(op, plan["hash"])
+    except PrivSvcError as exc:
+        sys.stderr.write(f"guilda: {exc}\n")
+        return 4
+    out.write(f"Done (journal entry {response.get('entry_id')}).\n")
+    if args.action == "build":
+        out.write("The build runs in the background: 'guilda local build-status'.\n")
     return 0
 
 
@@ -382,8 +425,12 @@ def build_parser() -> argparse.ArgumentParser:
     scope.add_argument("--all", action="store_true", help="list expired entries too")
     scope.set_defaults(func=cmd_scope)
     local = sub.add_parser("local", help="your local GuildaOS packages: a git repository the assistant can edit")
-    local.add_argument("action", choices=["init", "list", "validate", "history", "undo", "delete"])
+    local.add_argument("action", choices=["init", "list", "validate", "history", "undo", "delete", "apply", "unapply",
+                                          "build", "build-status", "build-cancel"])
     local.add_argument("target", nargs="?", help="a package (Guilda.Local.<Name>) or, for undo, a commit")
+    local.add_argument("more", nargs="*", help="build: more packages")
+    local.add_argument("--iso", help="build: your official Windows 11 ISO")
+    local.add_argument("--edition", help="build: the image name, e.g. 'Windows 11 Pro'")
     local.add_argument("--limit", type=int, default=20, help="history: how many commits")
     local.set_defaults(func=cmd_local)
     ui = sub.add_parser("ui", help="show or choose the chat window (winui or tauri)")

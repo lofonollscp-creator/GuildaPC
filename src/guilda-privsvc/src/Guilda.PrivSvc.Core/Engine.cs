@@ -46,6 +46,8 @@ public sealed class Engine
                     RequestAction.Apply => Apply(request, client),
                     RequestAction.Undo => Undo(request, client),
                     RequestAction.Journal => Ok(request) with { Entries = [.. _journal.Recent(JournalPageSize).Select(Summarize)] },
+                    RequestAction.BuildStatus => Ok(request) with { Build = _b.RequireBuilds().Status() },
+                    RequestAction.BuildCancel => CancelBuild(request, client),
                     _ => throw new PrivSvcException(ErrorCode.InvalidRequest, "unknown action"),
                 };
             }
@@ -79,7 +81,8 @@ public sealed class Engine
         var changes = op.Diff(before);
         var inverse = op.Inverse(before, out var why);
         var last = _state.LastRestorePoint;
-        var restore = last is { } t && _b.Clock.Now - t < RestorePointInterval
+        var restore = !op.NeedsRestorePoint ? "not needed: only GuildaOS's own files change, and the undo is exact"
+            : last is { } t && _b.Clock.Now - t < RestorePointInterval
             ? $"a restore point from {t.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC already covers today"
             : "a restore point will be created first";
         return new Plan(op.Summary, changes, changes.Count == 0, inverse?.Summary ?? $"not reversible: {why}", restore,
@@ -102,7 +105,7 @@ public sealed class Engine
         var origin = Rules.SanitizeOrigin(request.Origin);
         Confirm(client, origin, "Approve a system change", op.Summary, plan.Changes, plan.Undo);
 
-        var restore = EnsureRestorePoint(op.Summary);
+        var restore = op.NeedsRestorePoint ? EnsureRestorePoint(op.Summary) : "not needed";
         var now = _b.Clock.Now;
         var entry = new JournalEntry(_journal.NewId(now), now, client.Sid, client.User, origin, op.ToWire(), op.Summary,
             before, null, EntryStatus.Failed, restore, Error: "interrupted before it finished");
@@ -136,11 +139,19 @@ public sealed class Engine
         }
         var origin = Rules.SanitizeOrigin(request.Origin);
         Confirm(client, origin, "Approve undoing a system change", $"Undo: {entry.Summary}", inverse.Diff(inverse.Read(_b)), "-");
-        var restore = EnsureRestorePoint("undo " + entry.Summary);
+        var restore = inverse.NeedsRestorePoint ? EnsureRestorePoint("undo " + entry.Summary) : "not needed";
         Execute(inverse, entry.Id, client, origin, () => { });
         _journal.Save(entry with { Status = EntryStatus.Undone, UndoneBy = client.User });
         _audit.Write(_b.Clock.Now, "undo", client, origin, inverse.Summary, "undone", entry.Id, restore);
         return Ok(request) with { EntryId = entry.Id };
+    }
+
+    private Response CancelBuild(Request request, ClientInfo client)
+    {
+        var cancelled = _b.RequireBuilds().Cancel();
+        _audit.Write(_b.Clock.Now, "build.cancel", client, Rules.SanitizeOrigin(request.Origin), "cancel the ISO build",
+            cancelled ? "cancelling" : "nothing running");
+        return Ok(request) with { Build = _b.RequireBuilds().Status() };
     }
 
     private void Execute(Op op, string entryId, ClientInfo client, string origin, Action onFailure)
@@ -172,9 +183,14 @@ public sealed class Engine
     {
         var text = new StringBuilder();
         text.AppendLine(summary).AppendLine();
-        foreach (var c in changes)
+        const int Shown = 25;
+        foreach (var c in changes.Take(Shown))
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"• {c.Target}: {c.Before} → {c.After}");
+        }
+        if (changes.Count > Shown)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"• … and {changes.Count - Shown} more");
         }
         text.AppendLine().AppendLine(CultureInfo.InvariantCulture, $"Undo: {undo}");
         text.AppendLine(CultureInfo.InvariantCulture, $"Requested by {client.User}, origin: {origin}").AppendLine();
