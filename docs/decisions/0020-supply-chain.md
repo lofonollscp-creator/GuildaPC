@@ -1,6 +1,6 @@
 # ADR-0020: Supply chain: actions pinned by SHA, Dependabot with a cooldown, a hash-locked wheelhouse
 
-- **Status:** proposed (to be accepted by the owner)
+- **Status:** accepted (by the owner, 2026-12-10)
 - **Date:** 2026-12-10
 - **Milestone:** after W10 (owner's choice at the W10 close)
 
