@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Python packages of the GuildaOS runtime (ADR-0020). requirements.txt next to this file locks all of
+# their dependencies, with hashes, for the target named in its header. Regenerate it with
+# tools/release/Update-GuildaWheelhouseLock.ps1 after changing a pyproject.toml (paths are relative to the
+# repository root, where the lock is made).
+./src/guilda-core
+./src/guilda-cli
+./src/guilda-mcp

@@ -84,4 +84,5 @@ pwsh ./build.ps1 -Task Test
 | Release bundle, installer, updater, release workflow | `tools/release/` (`Build-GuildaRelease.ps1`, `Install-GuildaOS.ps1`, `Update-GuildaOS.ps1`, `Guilda.Bundle.psm1`), `.github/workflows/release.yml` (ADR-0019) |
 | `guilda update` (GitHub Releases feed) | `src/guilda-core/guilda_core/update.py` (ADR-0019) |
 | Developer guides (add a provider / tool / profile) | `docs/dev/` |
+| Supply chain: SHA-pinned actions, Dependabot, wheelhouse hash lock (`Update-GuildaWheelhouseLock.ps1`, `check_wheelhouse_lock.py`) | `.github/dependabot.yml`, `tools/release/wheelhouse/` (ADR-0020) |
 | Threat model | `docs/security/threat-model.md` |

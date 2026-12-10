@@ -37,6 +37,17 @@ changes a real system is tested in a VM first (`tools/vm/`, spec §16.7).
 - **Decisions.** A choice with several reasonable options gets an ADR. A fact about the outside world (a
   product, an API, a price) is checked and logged in `docs/verification/` with its source.
 
+## Dependencies
+
+- **GitHub Actions.** Pin every action to a full commit SHA, with its version in a comment
+  (`uses: owner/action@<40 hex> # vX.Y.Z`). A Pester test checks this. Dependabot proposes updates.
+- **Python runtime dependencies.** After you change a `dependencies` list in a `pyproject.toml`, run
+  `pwsh tools/release/Update-GuildaWheelhouseLock.ps1` (it needs `uv`). Review the diff of
+  `tools/release/wheelhouse/requirements.txt` and commit it; CI fails if the lock and the pyprojects
+  disagree. `-Upgrade` moves every package to its newest allowed version. See
+  [ADR-0020](../decisions/0020-supply-chain.md).
+- **npm, Cargo and NuGet.** Commit the lock files. Dependabot proposes grouped updates weekly.
+
 ## Versions and releases
 
 `VERSION` is the only version a person edits. To bump it, use `Set-GuildaVersion`; Pester fails when any

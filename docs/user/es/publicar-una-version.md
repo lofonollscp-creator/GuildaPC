@@ -19,7 +19,10 @@ Esta guía es para quien publica GuildaOS. Para instalarlo o actualizarlo, consu
    bloqueo, cada uno en su formato.
 3. En `CHANGELOG.md`, pasa lo de `Unreleased` a `## [1.0.0-rc.2] - <fecha>`. La compilación rechaza una
    versión sin sección en el registro de cambios, porque esa sección son las notas de la versión.
-4. Ejecuta `pwsh ./build.ps1`, haz commit y push, y espera a que CI pase.
+4. Si quieres dependencias de Python más nuevas en esta versión, ejecuta
+   `pwsh tools/release/Update-GuildaWheelhouseLock.ps1 -Upgrade` y revisa el diff
+   ([ADR-0020](../../decisions/0020-supply-chain.md)). Integra las pull requests de Dependabot que quieras.
+5. Ejecuta `pwsh ./build.ps1`, haz commit y push, y espera a que CI pase.
 
 ## 2. Probar el paquete en local (Windows)
 

@@ -6,6 +6,14 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
 
 ## [Unreleased]
 
+### Security
+
+- GitHub Actions are pinned by commit SHA. Dependabot updates actions, npm, Cargo and NuGet weekly, with
+  a 7-day cooldown ([ADR-0020](docs/decisions/0020-supply-chain.md)).
+- The runtime's Python dependencies are hash-locked for Windows
+  (`tools/release/wheelhouse/requirements.txt`). The release installs only binary wheels whose hashes are
+  in the lock.
+
 ## [1.0.0-rc.1] - 2026-12-10
 
 First release candidate. It is a **layer over your own official Windows 11**; it contains no Windows

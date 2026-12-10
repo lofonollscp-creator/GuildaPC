@@ -58,6 +58,11 @@ example = "guilda_core.providers.example:create"
 Re-run `pip install -e "src/guilda-core[dev]"` so the entry point is picked up. A provider in **another
 package** can register under the same group, and `guilda-core` finds it without any change.
 
+If the provider needs a new SDK, add it to `dependencies` with a range. Then refresh the wheelhouse lock
+with `pwsh tools/release/Update-GuildaWheelhouseLock.ps1` and commit
+`tools/release/wheelhouse/requirements.txt` ([ADR-0020](../decisions/0020-supply-chain.md)). CI fails
+until the lock includes it.
+
 ## 3. Defaults, keys and prices
 
 - `config.py` `DEFAULTS["providers"]`: add `"example": {"max_tokens": ...}`. Give it no default model

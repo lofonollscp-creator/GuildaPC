@@ -8,7 +8,7 @@
                   privsvc     dotnet publish GuildaPrivSvc (framework-dependent, win-x64)
                   shell       dotnet publish the WinUI shell (self-contained, win-x64)
                   chat        the Tauri window (npm ci, tauri build --no-bundle): guilda-chat.exe
-                  wheelhouse  wheels of guilda-core, guilda-cli, guilda-mcp and their dependencies, built by
+                  wheelhouse  wheels of guilda-core, guilda-cli, guilda-mcp and their dependencies (hash-locked), built by
                               the Python running this script, plus python-version.txt
     Stage       copies the layer and the components into <Out>\GuildaOS-<version>-win-x64
     Complete    writes manifest.json (after signing), the zip, SHA256SUMS and release-notes.md
@@ -61,9 +61,18 @@ if ('Components' -in $Step -and $PSCmdlet.ShouldProcess($components, "Build the 
     Invoke-Native 'Tauri chat window' 'npx' @('--no-install', 'tauri', 'build', '--no-bundle', '--', '--locked') $app
     $null = New-Item -ItemType Directory -Path $componentPath.Chat -Force
     Copy-Item -LiteralPath (Join-Path $root 'src/guilda-ui/tauri/target/release/guilda-chat.exe') -Destination $componentPath.Chat
-    Invoke-Native 'Wheelhouse' 'python' @('-m', 'pip', 'wheel', '--wheel-dir', $componentPath.Wheelhouse, '--no-cache-dir',
-        'src/guilda-core', 'src/guilda-cli', 'src/guilda-mcp')
+    # The dependencies come only from the hash lock, as published binary wheels (ADR-0020): pip refuses any
+    # file whose SHA-256 is not in the lock, and no third-party source is built here.
+    $lock = Join-Path $root 'tools/release/wheelhouse/requirements.txt'
+    Invoke-Native 'Wheelhouse lock check' 'python' @((Join-Path $root 'tools/release/check_wheelhouse_lock.py'))
+    $target = [regex]::Match((Get-Content -Raw -LiteralPath $lock), '(?m)^# target: cpython (3\.\d{1,2}) win_amd64$').Groups[1].Value
     $py = (& python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")').Trim()
+    if ($py -ne $target) { throw "The wheelhouse lock is for Python $target; this build runs Python $py." }
+    Invoke-Native 'Wheelhouse (locked dependencies)' 'python' @('-m', 'pip', 'wheel', '--wheel-dir', $componentPath.Wheelhouse,
+        '--no-cache-dir', '--require-hashes', '--only-binary', ':all:', '--no-deps', '-r', $lock)
+    # GuildaOS's own packages, from this source tree (their dependencies are the locked wheels above).
+    Invoke-Native 'Wheelhouse (GuildaOS packages)' 'python' @('-m', 'pip', 'wheel', '--wheel-dir', $componentPath.Wheelhouse,
+        '--no-cache-dir', '--no-deps', 'src/guilda-core', 'src/guilda-cli', 'src/guilda-mcp')
     Set-Content -LiteralPath (Join-Path $componentPath.Wheelhouse 'python-version.txt') -Value $py -Encoding utf8NoBOM
 }
 

@@ -273,3 +273,66 @@ Describe 'Upgrade path (downgrade and publisher pinning)' {
         (Test-GuildaUpgradePath -Installed ([pscustomobject]@{ version = '1.0.0-rc.1'; signed = $false; publisher = $null }) -Version '1.0.0' -Subject 'CN=GuildaOS').Ok | Should -BeTrue
     }
 }
+
+BeforeDiscovery {
+    # The lock checker needs Python with 'packaging' (pytest brings it); without it those tests are skipped.
+    $py = @('python3', 'python') | ForEach-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+    $HasPackaging = $false
+    if ($py) {
+        & $py.Source -c 'import packaging' 2>$null
+        $HasPackaging = $LASTEXITCODE -eq 0
+    }
+}
+
+Describe 'Wheelhouse hash lock' {
+    BeforeAll {
+        $script:Python = @('python3', 'python') | ForEach-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+        $script:Checker = Join-Path $RepoRoot 'tools/release/check_wheelhouse_lock.py'
+        function script:New-LockRoot {
+            param([string]$Lock, [string]$CoreDeps = '"keyring>=25.7,<26"')
+            $r = Join-Path $TestDrive ([guid]::NewGuid())
+            foreach ($p in 'guilda-core', 'guilda-cli', 'guilda-mcp') {
+                $null = New-Item -ItemType Directory -Path (Join-Path $r "src/$p") -Force
+                $deps = if ($p -eq 'guilda-core') { $CoreDeps } else { '"guilda-core==1.0.0rc1"' }
+                "[project]`nname = `"$p`"`ndependencies = [$deps]" | Set-Content (Join-Path $r "src/$p/pyproject.toml")
+            }
+            $null = New-Item -ItemType Directory -Path (Join-Path $r 'tools/release/wheelhouse') -Force
+            $Lock | Set-Content (Join-Path $r 'tools/release/wheelhouse/requirements.txt')
+            $r
+        }
+        $script:Good = "# target: cpython 3.14 win_amd64`nkeyring==25.7.0 \`n    --hash=sha256:$('a' * 64)`npywin32-ctypes==0.2.3 \`n    --hash=sha256:$('b' * 64)"
+    }
+    It 'the committed lock covers every runtime dependency, pinned and hashed' -Skip:(-not $HasPackaging) {
+        $out = & $Python.Source $Checker 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($out -join "`n")
+        "$out" | Should -BeLike '*target cpython 3.14 win_amd64*'
+    }
+    It 'passes a consistent lock' -Skip:(-not $HasPackaging) {
+        & $Python.Source $Checker --root (New-LockRoot -Lock $Good) *> $null
+        $LASTEXITCODE | Should -Be 0
+    }
+    It 'refuses <case>' -Skip:(-not $HasPackaging) -ForEach @(
+        @{ case = 'a package without a hash'; lock = "# target: cpython 3.14 win_amd64`nkeyring==25.7.0"; deps = '"keyring>=25.7,<26"'; err = '*keyring: no --hash*' }
+        @{ case = 'an unpinned package'; lock = "# target: cpython 3.14 win_amd64`nkeyring>=25 --hash=sha256:$('a' * 64)"; deps = '"keyring>=25.7,<26"'; err = '*not pinned*' }
+        @{ case = 'a missing dependency'; lock = "# target: cpython 3.14 win_amd64`nkeyring==25.7.0 --hash=sha256:$('a' * 64)"; deps = '"keyring>=25.7,<26", "mcp>=2.3,<3"'; err = '*mcp*not in the lock*' }
+        @{ case = 'a pin outside the range'; lock = "# target: cpython 3.14 win_amd64`nkeyring==24.1.0 --hash=sha256:$('a' * 64)"; deps = '"keyring>=25.7,<26"'; err = '*the lock has 24.1.0*' }
+        @{ case = 'no target line'; lock = "keyring==25.7.0 --hash=sha256:$('a' * 64)"; deps = '"keyring>=25.7,<26"'; err = '*target*' }
+    ) {
+        $out = & $Python.Source $Checker --root (New-LockRoot -Lock $lock -CoreDeps $deps) 2>&1
+        $LASTEXITCODE | Should -Be 1
+        ($out -join "`n") | Should -BeLike $err
+    }
+    It 'the release build installs dependencies only from the lock, with hashes and binary wheels' {
+        $text = Get-Content -Raw (Join-Path $RepoRoot 'tools/release/Build-GuildaRelease.ps1')
+        $text | Should -Match "'--require-hashes', '--only-binary', ':all:', '--no-deps', '-r', \`$lock"
+        $text | Should -Match "'--no-deps', 'src/guilda-core', 'src/guilda-cli', 'src/guilda-mcp'"
+    }
+}
+
+Describe 'GitHub Actions pinning' {
+    It 'pins every action in <_> to a full commit SHA with its version' -ForEach @('ci.yml', 'release.yml') {
+        $lines = Get-Content (Join-Path $RepoRoot ".github/workflows/$_") | Where-Object { $_ -match '^\s*(-\s+)?uses:' }
+        $lines.Count | Should -BeGreaterThan 0
+        foreach ($l in $lines) { $l | Should -Match 'uses: [\w.-]+/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$' }
+    }
+}

@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Dependency updates (ADR-0020). One grouped pull request per ecosystem and week, and only versions that
+# have been public for 7 days (cooldown), so a hijacked release has time to be noticed and pulled first.
+# Security updates are not delayed by the cooldown.
+# Python is not here on purpose: the runtime's dependencies are hash-locked in
+# tools/release/wheelhouse/requirements.txt for Windows and refreshed with
+# tools/release/Update-GuildaWheelhouseLock.ps1 (Dependabot would resolve them for Linux). The dependency
+# graph still reads that file, so security alerts cover it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /src/guilda-ui/tauri/app
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directories:
+      - /src/guilda-ui/tauri
+      - /src/guilda-ui/explorer
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    groups:
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: nuget
+    directories:
+      - /src/guilda-privsvc
+      - /src/guilda-ui/winui
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    groups:
+      nuget:
+        patterns: ["*"]
+        update-types: [minor, patch]

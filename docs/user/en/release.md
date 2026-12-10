@@ -19,7 +19,10 @@ This guide is for the person who publishes GuildaOS. To install or update it, se
    its own format.
 3. In `CHANGELOG.md`, move the `Unreleased` entries under `## [1.0.0-rc.2] - <date>`. The build refuses a
    version without a changelog section, because that section becomes the release notes.
-4. Run `pwsh ./build.ps1`, commit, push, and wait for CI to pass.
+4. If you want newer Python dependencies in this release, run
+   `pwsh tools/release/Update-GuildaWheelhouseLock.ps1 -Upgrade` and review the diff
+   ([ADR-0020](../../decisions/0020-supply-chain.md)). Merge any pending Dependabot pull requests you want.
+5. Run `pwsh ./build.ps1`, commit, push, and wait for CI to pass.
 
 ## 2. Try the bundle locally (Windows)
 

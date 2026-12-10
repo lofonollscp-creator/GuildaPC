@@ -159,10 +159,12 @@ test certificate from W6b, which must not reach a real PC. It joins the bundle w
 
    Signed releases need the owner's Artifact Signing account. SmartScreen reputation then builds up per file,
    since there is no EV certificate.
-2. **The wheelhouse is built in CI from PyPI without a hash-locked requirements file.** The SBOM records
+2. *(Mitigated by [ADR-0020](0020-supply-chain.md): the wheelhouse now comes from a hash lock.)*
+   **The wheelhouse is built in CI from PyPI without a hash-locked requirements file.** The SBOM records
    exactly what went in, and the install itself downloads nothing. A hash-locked lock file is on the
    ROADMAP.
-3. **Actions are pinned by major tag, not by commit SHA.** Third-party actions (`anchore`, `azure`) run in
+3. *(Mitigated by [ADR-0020](0020-supply-chain.md): actions are pinned by commit SHA, with Dependabot.)*
+   **Actions are pinned by major tag, not by commit SHA.** Third-party actions (`anchore`, `azure`) run in
    the job that holds `contents: write` and the OIDC token. Pinning to SHAs is on the ROADMAP; Dependabot
    would keep them current.
 4. **The attestation is checked only when `gh` is installed**, unless the user sets

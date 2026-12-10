@@ -11,9 +11,11 @@ What is planned after the first release candidate, roughly in order. Decisions a
   - The owner creates the Azure Artifact Signing account ([guide](docs/user/en/release.md#4-code-signing-with-azure-artifact-signing-once)).
   - Set `GUILDA_SIGNING`, then sign rc.2.
   - Add the Explorer menu's sparse package to the bundle, signed with the same certificate (ADR-0015, ADR-0019).
-- **Supply chain.**
-  - Pin third-party GitHub Actions to commit SHAs, and keep them current with Dependabot.
-  - Build the wheelhouse from a hash-locked requirements file (`pip install --require-hashes`).
+- **Supply chain, next steps** (the first steps are done in [ADR-0020](docs/decisions/0020-supply-chain.md):
+  SHA-pinned actions, Dependabot with a cooldown, and a hash-locked wheelhouse).
+  - NuGet lock files (`packages.lock.json` with `RestoreLockedMode` in CI, including `win-x64`).
+  - Hash-pin the build back end of our own wheels (`setuptools`) and the CI test tools.
+  - A scheduled `pip-audit` of `tools/release/wheelhouse/requirements.txt`.
 - **Translate the UI.** The WinUI shell, the Tauri window and the installer are in English only; add
   Spanish.
 

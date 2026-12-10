@@ -210,13 +210,32 @@ runtime and `install.json`, and `%ProgramData%\GuildaOS\updates`.
 
 - The release candidate is not code-signed (owner's account pending). SmartScreen warns; checksums and
   attestations are the integrity check.
-- The wheelhouse is built from PyPI without a hash lock (#66); the SBOM records it. ROADMAP.
-- Actions are pinned by major tag, not commit SHA (#66). ROADMAP.
+- ~~The wheelhouse is built from PyPI without a hash lock (#66).~~ Mitigated: see below.
+- ~~Actions are pinned by major tag, not commit SHA (#66).~~ Mitigated: see below.
+
+## After W10: supply chain
+
+Decisions are in [ADR-0020](../decisions/0020-supply-chain.md).
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 71 | **A moved or hijacked action tag** runs in the release job (tampering, elevation: write token, OIDC) | Every `uses:` is a full commit SHA. Dependabot proposes updates grouped weekly, after a 7-day cooldown, and a person merges them. | Pester (every `uses:` is pinned) |
+| 72 | **A malicious or replaced file on PyPI** goes into the bundle | The wheelhouse comes from a lock with the SHA-256 of every file (`--require-hashes`), binary wheels only (no third-party build code runs), resolved for the Windows target. CI fails when the lock and the pyprojects disagree. | Pester (lock checker, build command) |
+| 73 | **A fresh malicious release** is pulled in by an automatic update | The cooldown is 7 days, 14 for a major. Security updates are not delayed. | GitHub's options reference |
+| 74 | **A vulnerable locked dependency** stays in the bundle | The dependency graph reads the lock (`requirements.txt`), and Dependabot alerts cover it once they are turned on for the repository (Settings → Code security). The lock is refreshed with `Update-GuildaWheelhouseLock.ps1`. | ⏳ the alerts appear for the repository |
+
+### Residual risks (supply chain)
+
+- The build back end of our own wheels (`setuptools`) and the CI test tools are not hash-pinned.
+- NuGet transitive dependencies are not locked yet.
+- Lock refreshes are manual. A scheduled `pip-audit` is on the ROADMAP.
+
 
 See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md),
 [`docs/verification/2026-12-w6.md`](../verification/2026-12-w6.md),
 [`docs/verification/2026-12-w6b.md`](../verification/2026-12-w6b.md),
 [`docs/verification/2026-12-w7.md`](../verification/2026-12-w7.md),
 [`docs/verification/2026-12-w8.md`](../verification/2026-12-w8.md),
-[`docs/verification/2026-12-w9.md`](../verification/2026-12-w9.md) and
-[`docs/verification/2026-12-w10.md`](../verification/2026-12-w10.md).
+[`docs/verification/2026-12-w9.md`](../verification/2026-12-w9.md),
+[`docs/verification/2026-12-w10.md`](../verification/2026-12-w10.md) and
+[`docs/verification/2026-12-supply-chain.md`](../verification/2026-12-supply-chain.md).
