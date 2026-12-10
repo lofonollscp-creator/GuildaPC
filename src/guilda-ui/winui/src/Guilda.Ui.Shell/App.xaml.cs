@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Diagnostics.CodeAnalysis;
 using Guilda.Ui.Client;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -7,6 +8,8 @@ namespace Guilda.Ui.Shell;
 
 /// <summary>The shell host: one per user session. It owns the tray icon, the global shortcut, the toasts,
 /// the daemon and the chat window. A second start only brings the first one's window up.</summary>
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "The Application object lives as long as the process; QuitAsync releases everything it owns.")]
 public partial class App : Application
 {
     private const int MenuOpen = 1;
