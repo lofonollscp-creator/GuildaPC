@@ -1,6 +1,6 @@
 # ADR-0016: W7: guilda-mcp, the system CLAUDE.md and skills
 
-- **Status:** proposed (awaiting the owner at the end of W7)
+- **Status:** accepted (by the owner at the end of W7, 2026-12-10)
 - **Date:** 2026-12-10
 - **Milestone:** W7
 
