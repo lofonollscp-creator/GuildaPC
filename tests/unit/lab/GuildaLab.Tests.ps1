@@ -45,7 +45,7 @@ BeforeAll {
     }
     Import-Module (Join-Path $RepoRoot 'tools/lab/GuildaLab.psm1') -Force
     $script:Marker = 'GuildaOS lab VM (managed by tools/lab/GuildaLab.psm1)'
-    $script:S = Get-GuildaLabSettings
+    $script:S = Get-GuildaLabSetting
 
     function ConvertFrom-YamlWithPython([string]$Text) {
         $Text | & $script:Python.Source -I -c 'import json, sys, yaml; print(json.dumps(yaml.safe_load(sys.stdin.read())))' | ConvertFrom-Json -AsHashtable
@@ -68,7 +68,7 @@ Describe 'Lab settings' {
     }
 }
 
-Describe 'Get-GuildaSha256FromSums' {
+Describe 'Get-GuildaSha256FromSumFile' {
     BeforeAll {
         $script:Sums = @"
 04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94 *noble-server-cloudimg-amd64.img
@@ -76,11 +76,11 @@ Describe 'Get-GuildaSha256FromSums' {
 "@
     }
     It 'finds the hash of a file in binary or text mode' {
-        Get-GuildaSha256FromSums -Text $Sums -FileName 'noble-server-cloudimg-amd64.img' | Should -Be '04E8F2461A16A44E78A370284471F29616CDD9BAF1893DF25807B71F985B6C94'
-        Get-GuildaSha256FromSums -Text $Sums -FileName 'noble-server-cloudimg-amd64.vmdk' | Should -BeLike '9A1E3959*'
+        Get-GuildaSha256FromSumFile -Text $Sums -FileName 'noble-server-cloudimg-amd64.img' | Should -Be '04E8F2461A16A44E78A370284471F29616CDD9BAF1893DF25807B71F985B6C94'
+        Get-GuildaSha256FromSumFile -Text $Sums -FileName 'noble-server-cloudimg-amd64.vmdk' | Should -BeLike '9A1E3959*'
     }
     It 'refuses a file that is not listed, even as a prefix' {
-        { Get-GuildaSha256FromSums -Text $Sums -FileName 'noble-server-cloudimg-amd64' } | Should -Throw '*not listed*'
+        { Get-GuildaSha256FromSumFile -Text $Sums -FileName 'noble-server-cloudimg-amd64' } | Should -Throw '*not listed*'
     }
 }
 

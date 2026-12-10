@@ -25,7 +25,7 @@ $script:VmMarker = 'GuildaOS lab VM (managed by tools/lab/GuildaLab.psm1)'
 $script:SwitchMarker = 'GuildaOS lab switch (managed by tools/lab/GuildaLab.psm1)'
 $script:Checkpoint = 'clean'
 
-function Get-GuildaLabSettings {
+function Get-GuildaLabSetting {
     <#
     .SYNOPSIS
         The lab's fixed names and addresses. The 10.66.66.0/24 network only exists on the Private switch.
@@ -45,7 +45,7 @@ function Get-GuildaLabSettings {
     }
 }
 
-function Get-GuildaSha256FromSums {
+function Get-GuildaSha256FromSumFile {
     <#
     .SYNOPSIS
         Returns the SHA-256 for one file name from a SHA256SUMS file ("<hash> *<name>" or "<hash>  <name>").
@@ -138,7 +138,7 @@ function Get-GuildaLabSeed {
         throw 'SshPublicKey must be one OpenSSH public key line (ssh-ed25519, ecdsa or ssh-rsa).'
     }
     if ($InstanceId -notmatch '^[A-Za-z0-9-]{1,80}$') { throw 'InstanceId must be letters, digits and dashes.' }
-    $s = Get-GuildaLabSettings
+    $s = Get-GuildaLabSetting
     $indent = { param([string]$Text) (($Text.TrimEnd() -split "`r?`n") | ForEach-Object { if ($_) { "      $_" } else { '' } }) -join "`n" }
     $keys = if ($SshPublicKey) { "`n    ssh_authorized_keys:`n      - $SshPublicKey" } else { '' }
     $service = @"
@@ -298,13 +298,13 @@ function New-GuildaLab {
         [ValidateRange(10, 200)][int]$TargetDiskGB = 20
     )
     Assert-GuildaLabHost
-    $s = Get-GuildaLabSettings
+    $s = Get-GuildaLabSetting
     foreach ($name in $s.AttackerName, $s.TargetName) { if (Get-VM -Name $name -ErrorAction SilentlyContinue) { throw "VM '$name' already exists: use Remove-GuildaLab first." } }
     if (-not (Test-Path -LiteralPath $KaliVhdx -PathType Leaf) -or $KaliVhdx -notmatch '\.vhdx$') { throw "KaliVhdx must be the .vhdx from Kali's Hyper-V image: $KaliVhdx" }
     if (-not (Get-VMSwitch -Name $SetupSwitch -ErrorAction SilentlyContinue)) { throw "Setup switch '$SetupSwitch' not found (it gives the target internet access for its one-time setup)." }
 
     $expected = if ($UbuntuSha256) { $UbuntuSha256 } elseif ($UbuntuSha256Sums) {
-        Get-GuildaSha256FromSums -Text (Get-Content -Raw -LiteralPath $UbuntuSha256Sums) -FileName (Split-Path -Leaf $UbuntuImage)
+        Get-GuildaSha256FromSumFile -Text (Get-Content -Raw -LiteralPath $UbuntuSha256Sums) -FileName (Split-Path -Leaf $UbuntuImage)
     } else { throw 'Give -UbuntuSha256Sums (the SHA256SUMS file next to the image) or -UbuntuSha256.' }
     if (-not (Test-GuildaSha256Format -Value $expected)) { throw 'The expected Ubuntu SHA-256 is not 64 hex digits.' }
     $actual = (Get-FileHash -LiteralPath $UbuntuImage -Algorithm SHA256).Hash
@@ -369,7 +369,7 @@ function Complete-GuildaLab {
     [CmdletBinding(SupportsShouldProcess)]
     param([ValidateRange(1, 240)][int]$TimeoutMinutes = 30)
     Assert-GuildaLabHost
-    $s = Get-GuildaLabSettings
+    $s = Get-GuildaLabSetting
     $target = Get-GuildaLabVM -Name $s.TargetName
     $kali = Get-GuildaLabVM -Name $s.AttackerName
     if (-not $target -or -not $kali) { throw 'The lab does not exist: run New-GuildaLab first.' }
@@ -398,7 +398,7 @@ function Restore-GuildaLab {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param()
     Assert-GuildaLabHost
-    $s = Get-GuildaLabSettings
+    $s = Get-GuildaLabSetting
     foreach ($name in $s.TargetName, $s.AttackerName) {
         $vm = Get-GuildaLabVM -Name $name
         if (-not $vm) { throw "VM '$name' does not exist." }
@@ -415,7 +415,7 @@ function Remove-GuildaLab {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
     param([string]$VmRoot = 'C:\GuildaLab\vms')
     Assert-GuildaLabHost
-    $s = Get-GuildaLabSettings
+    $s = Get-GuildaLabSetting
     foreach ($name in $s.TargetName, $s.AttackerName) {
         $vm = Get-GuildaLabVM -Name $name
         if (-not $vm -or -not $PSCmdlet.ShouldProcess($name, 'Delete the VM, its checkpoints and disks')) { continue }
@@ -440,7 +440,7 @@ function Get-GuildaLab {
     [CmdletBinding()]
     param()
     Assert-GuildaLabHost
-    $s = Get-GuildaLabSettings
+    $s = Get-GuildaLabSetting
     foreach ($name in $s.AttackerName, $s.TargetName) {
         $vm = Get-GuildaLabVM -Name $name
         if (-not $vm) { [pscustomobject]@{ Name = $name; State = 'Missing'; Switch = $null; Address = $null; Checkpoints = @() }; continue }
@@ -454,5 +454,5 @@ function Get-GuildaLab {
     }
 }
 
-Export-ModuleMember -Function Get-GuildaLabSettings, Get-GuildaSha256FromSums, Get-GuildaLabComposeFile, Get-GuildaLabStartScript,
+Export-ModuleMember -Function Get-GuildaLabSetting, Get-GuildaSha256FromSumFile, Get-GuildaLabComposeFile, Get-GuildaLabStartScript,
     Get-GuildaLabSeed, New-GuildaLab, Complete-GuildaLab, Restore-GuildaLab, Remove-GuildaLab, Get-GuildaLab
