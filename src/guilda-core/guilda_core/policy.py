@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Autonomy policy (spec 8.4). W4 has no privileged service yet, so T2/T3 are always refused."""
+"""Autonomy policy (spec 8.4).
+
+T0 runs, T1 runs when it can be undone, T2 is asked (with GuildaPrivSvc's plan) and only exists when the
+service is reachable, and T3 is never automated: those changes are for the user to make by hand.
+"""
 
 from __future__ import annotations
 
@@ -41,5 +45,5 @@ class Policy:
         if not self.privileged_service:
             return Verdict(Decision.DENY, f"{tool.tier.name} system changes need GuildaPrivSvc (milestone W5)")
         if tool.tier == RiskTier.T2:
-            return Verdict(Decision.ASK, "T2 system change: show the plan and ask")
-        return Verdict(Decision.ASK, "T3 critical change: explicit confirmation")
+            return Verdict(Decision.ASK, "T2 system change: approve the plan")
+        return Verdict(Decision.DENY, "T3 critical changes are never automated: make them by hand")

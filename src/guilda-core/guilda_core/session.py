@@ -150,8 +150,14 @@ class Session:
         if errors:
             return ToolStarted(call, "invalid"), ToolResult(call.id, "invalid input: " + "; ".join(errors), True)
         verdict = self.policy.evaluate(tool)
+        reason = verdict.reason
+        if verdict.decision == Decision.ASK and tool.preview is not None and self.approver is not None:
+            try:
+                reason = f"{reason}\n{tool.preview(call.input)}"
+            except ToolError as exc:
+                return ToolStarted(call, "refused"), ToolResult(call.id, str(exc), is_error=True)
         if verdict.decision == Decision.DENY or (
-            verdict.decision == Decision.ASK and not (self.approver and self.approver(tool, call.input, verdict.reason))
+            verdict.decision == Decision.ASK and not (self.approver and self.approver(tool, call.input, reason))
         ):
             return ToolStarted(call, "denied"), ToolResult(call.id, f"not allowed: {verdict.reason}", is_error=True)
         try:

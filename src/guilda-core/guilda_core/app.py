@@ -8,10 +8,12 @@ from pathlib import Path
 from guilda_core import credentials
 from guilda_core.config import CoreConfig
 from guilda_core.policy import Approver, Policy
+from guilda_core.privsvc import PrivSvcClient
 from guilda_core.providers.base import Provider, create_provider
 from guilda_core.session import Route, Session
 from guilda_core.tools.base import ToolRegistry
 from guilda_core.tools.builtin import builtin_tools
+from guilda_core.tools.system import SystemTools
 from guilda_core.types import ProviderError
 from guilda_core.undo import UndoJournal
 
@@ -31,7 +33,8 @@ def _route(config: CoreConfig, name: str, model: str | None = None) -> Route | N
 
 def create_session(config: CoreConfig, *, provider: str | None = None, model: str | None = None,
                    approver: Approver | None = None, journal: UndoJournal | None = None,
-                   base: Path | None = None, fallback: bool = True) -> Session:
+                   base: Path | None = None, fallback: bool = True,
+                   privsvc: PrivSvcClient | None = None) -> Session:
     name = provider or config.default_provider
     primary = _route(config, name, model)
     if primary is None:
@@ -46,6 +49,12 @@ def create_session(config: CoreConfig, *, provider: str | None = None, model: st
             if route is not None:
                 fallbacks.append(route)
     tools = ToolRegistry(builtin_tools(write_root=config.write_root, journal=journal or UndoJournal(), base=base))
+    # System tools only exist when GuildaPrivSvc answers; otherwise the model never sees them.
+    client = privsvc or PrivSvcClient(origin="guilda chat")
+    privileged = client.available()
+    if privileged:
+        for tool in SystemTools(client).tools():
+            tools.add(tool)
     # The first route that opens (the others are opened only when needed). A chosen provider without a
     # key is skipped in favour of the chain, and the session says so.
     routes = [primary, *fallbacks]
@@ -62,7 +71,7 @@ def create_session(config: CoreConfig, *, provider: str | None = None, model: st
             opened,
             route.model,
             tools=tools,
-            policy=Policy(config.autonomy),
+            policy=Policy(config.autonomy, privileged_service=privileged),
             approver=approver,
             system=config.system_prompt,
             max_tokens=route.max_tokens,

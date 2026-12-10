@@ -38,6 +38,9 @@ class Tool:
     needs_privileges: bool = False
     # Output that may contain text written by someone else (files, web): labelled untrusted (spec 10.1).
     untrusted_output: bool = False
+    # For changes the user approves: describes exactly what would happen (T2: the service's plan). Called
+    # before asking; a ToolError from it refuses the call without asking.
+    preview: Callable[[dict[str, Any]], str] | None = None
 
     def __post_init__(self) -> None:
         if not NAME_PATTERN.match(self.name):

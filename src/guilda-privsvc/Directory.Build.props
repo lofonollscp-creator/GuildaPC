@@ -11,6 +11,6 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <Company>GuildaOS</Company>
     <Product>GuildaOS</Product>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
   </PropertyGroup>
 </Project>

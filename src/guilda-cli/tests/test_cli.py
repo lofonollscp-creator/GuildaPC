@@ -10,6 +10,7 @@ from pathlib import Path
 import keyring
 import pytest
 from guilda_core.config import load_config
+from guilda_core.privsvc import PrivSvcError, PrivSvcUnavailable
 from guilda_core.session import Route, Session
 from guilda_core.types import (
     Capabilities,
@@ -150,3 +151,48 @@ def test_errors_are_short_messages(capsys: pytest.CaptureFixture[str]) -> None:
     code, _ = call("chat", "-p", "openai", "hi")
     assert code == 2
     assert "guilda: openai: no model set" in capsys.readouterr().err
+
+
+class FakePrivSvc:
+    def __init__(self, entries: list[dict[str, str]], fail: PrivSvcError | None = None) -> None:
+        self.entries = entries
+        self.fail = fail
+        self.undone: list[str] = []
+
+    def __call__(self, origin: str = "") -> FakePrivSvc:
+        return self
+
+    def journal(self) -> list[dict[str, str]]:
+        if self.fail:
+            raise self.fail
+        return self.entries
+
+    def undo(self, entry_id: str) -> dict[str, str]:
+        self.undone.append(entry_id)
+        return {"entry_id": entry_id}
+
+
+ENTRIES = [
+    {"id": "20261210-091000-00002-bbbbbb", "status": "undone", "at": "t2", "user": r"PC\ana", "summary": "Stop"},
+    {"id": "20261210-090000-00001-aaaaaa", "status": "applied", "at": "t1", "user": r"PC\ana", "summary": "Set policy"},
+]
+
+
+def test_undo_system_lists_and_undoes_the_latest_applied(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakePrivSvc(ENTRIES)
+    monkeypatch.setattr(cli, "PrivSvcClient", fake)
+    code, text = call("undo", "--system", "--list")
+    assert code == 0 and "applied" in text and "Stop" in text
+    code, text = call("undo", "--system")
+    assert code == 0 and fake.undone == ["20261210-090000-00001-aaaaaa"]
+    assert "Windows dialog" in text
+    call("undo", "--system", "20261210-091000-00002-bbbbbb")
+    assert fake.undone[-1] == "20261210-091000-00002-bbbbbb"
+
+
+def test_undo_system_errors(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(cli, "PrivSvcClient", FakePrivSvc([]))
+    assert call("undo", "--system")[0] == 2
+    monkeypatch.setattr(cli, "PrivSvcClient", FakePrivSvc([], PrivSvcUnavailable("GuildaPrivSvc is not running")))
+    assert call("undo", "--system", "--list")[0] == 4
+    assert "not running" in capsys.readouterr().err

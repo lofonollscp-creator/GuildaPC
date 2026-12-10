@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""``guilda``: command line for the GuildaOS AI core (W4)."""
+"""``guilda``: command line for the GuildaOS AI core (W4, system changes since W5)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from guilda_core import credentials
 from guilda_core.app import create_session, open_provider
 from guilda_core.config import ConfigError, CoreConfig, load_config
 from guilda_core.pricing import BUILTIN, FREE_PROVIDERS, PRICES_SOURCE, PRICES_VERIFIED_ON, Price, format_spend
+from guilda_core.privsvc import PrivSvcClient, PrivSvcError
 from guilda_core.providers.base import available_providers
 from guilda_core.session import Session
 from guilda_core.tools.base import Tool
@@ -127,6 +128,8 @@ def cmd_key(_: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
 
 
 def cmd_undo(_: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
+    if args.system:
+        return _undo_system(args, out)
     journal = UndoJournal()
     if args.list:
         for e in journal.entries():
@@ -134,6 +137,27 @@ def cmd_undo(_: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
         return 0
     entry = journal.undo(args.id)
     out.write(f"Restored {entry['path']} ({entry['id']}).\n")
+    return 0
+
+
+def _undo_system(args: argparse.Namespace, out: TextIO) -> int:
+    client = PrivSvcClient(origin="guilda undo")
+    try:
+        entries = client.journal()
+        if args.list:
+            for e in entries:
+                out.write(f"{e['id']}  {e['status']:<8} {e['at']}  {e['user']}  {e['summary']}\n")
+            return 0
+        entry_id = args.id or next((e["id"] for e in entries if e["status"] == "applied"), None)
+        if entry_id is None:
+            raise LookupError("Nothing to undo.")
+        out.write(f"Undoing {entry_id}: confirm in the Windows dialog...\n")
+        out.flush()
+        client.undo(entry_id)
+    except PrivSvcError as exc:
+        sys.stderr.write(f"guilda: {exc}\n")
+        return 4
+    out.write(f"Undone {entry_id}.\n")
     return 0
 
 
@@ -165,6 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
     undo = sub.add_parser("undo", help="undo the last change made by a tool")
     undo.add_argument("id", nargs="?")
     undo.add_argument("--list", action="store_true")
+    undo.add_argument("--system", action="store_true", help="system changes made through GuildaPrivSvc")
     undo.set_defaults(func=cmd_undo)
     sub.add_parser("prices", help="show the price table used for cost estimates").set_defaults(func=cmd_prices)
     sub.add_parser("config", help="show where the configuration comes from").set_defaults(func=cmd_config)

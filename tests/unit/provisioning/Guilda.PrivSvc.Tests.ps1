@@ -30,7 +30,8 @@ Describe 'GuildaPrivSvc install settings' {
     It 'sets recovery, a service SID and the service DACL' {
         $verbs = Get-GuildaPrivSvcScArgument | ForEach-Object { $_[0] }
         $verbs | Should -Be @('privs', 'sidtype', 'failure', 'failureflag', 'sdset')
-        (Get-GuildaPrivSvcScArgument | Where-Object { $_[0] -eq 'failure' })[0] | Should -Contain 'reset='
+        $failure = @(Get-GuildaPrivSvcScArgument | Where-Object { $_[0] -eq 'failure' })
+        $failure[0] | Should -Contain 'reset='
     }
 
     It 'quotes the image path' {

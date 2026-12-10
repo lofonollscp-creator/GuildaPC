@@ -225,7 +225,7 @@ def test_policy_tiers() -> None:
     assert policy.evaluate(tool(RiskTier.T2)).decision == Decision.DENY
     assert policy.evaluate(tool(RiskTier.T3)).decision == Decision.DENY
     with_service = Policy(privileged_service=True)
-    assert with_service.evaluate(tool(RiskTier.T3)).decision == Decision.ASK
+    assert with_service.evaluate(tool(RiskTier.T3)).decision == Decision.DENY
 
 
 def test_denied_and_asked_tools_do_not_run(home: Path) -> None:

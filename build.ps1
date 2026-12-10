@@ -126,8 +126,13 @@ function Invoke-Test {
     } else {
         $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
         $env:DOTNET_NOLOGO = '1'
-        & dotnet test --solution $solution
-        if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet test: exit $LASTEXITCODE") }
+        # From the solution folder, so its global.json picks the SDK 10 band and the testing platform runner.
+        Push-Location (Split-Path -Parent $solution)
+        try {
+            & dotnet --version
+            & dotnet test --solution $solution
+            if ($LASTEXITCODE -ne 0) { $failures.Add("dotnet test: exit $LASTEXITCODE") }
+        } finally { Pop-Location }
     }
 
     Write-Host '== shell tests' -ForegroundColor Cyan
