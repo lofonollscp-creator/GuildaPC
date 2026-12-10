@@ -1,0 +1,398 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# GuildaOS local ISO builder (milestone W3, ADR-0011).
+#
+# Builds a LOCAL installation ISO from the owner's official Windows 11 ISO: verify, extract,
+# mount install.wim, integrate updates, remove Store-reinstallable apps, inject the GuildaOS layer,
+# write autounattend.xml, clean up, export and write a hybrid BIOS+UEFI ISO with oscdimg.
+#
+# Rules (spec section 9, CLAUDE.md hard rules):
+# - The boot files of the source media are reused as they are: the signed boot manager is never
+#   modified (Secure Boot, 2023 CA transition, ADR-0006).
+# - Servicing, Windows Update, Defender, WebView2, the Store and winget are never removed.
+# - No activation tricks, no product keys, nothing published: the output stays on this machine.
+#
+# Layout: the platform backends below are thin wrappers over DISM / Storage / oscdimg and are
+# mocked in tests. Stages live in builder/stages/NN-name.ps1 and only call exported functions.
+
+#Requires -Version 7.4
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+Import-Module (Join-Path $PSScriptRoot '../tools/common/Guilda.Common.psm1') -Force
+# Used by stages 05 (profile Appx list) and 07 (autounattend.xml).
+Import-Module (Join-Path $PSScriptRoot '../provisioning/modules/Guilda.Provision/Guilda.Provision.psm1')
+Import-Module (Join-Path $PSScriptRoot '../provisioning/unattend/Guilda.Unattend.psm1')
+
+$script:Component = 'builder'
+$script:MinFreeGB = 40
+$script:UpdateKinds = 'SSU', 'Checkpoint', 'LCU', 'DotNet'
+$script:UpdateHostPattern = '^(([a-z0-9-]+\.)*windowsupdate\.com|([a-z0-9-]+\.)*delivery\.mp\.microsoft\.com|download\.microsoft\.com)$'
+# Packages that must never be removed from an image, whatever a profile says.
+$script:ProtectedAppx = @(
+    'Microsoft.WindowsStore', 'Microsoft.DesktopAppInstaller', 'Microsoft.SecHealthUI', 'Microsoft.StorePurchaseApp',
+    'Microsoft.WindowsAppRuntime*', 'Microsoft.VCLibs*', 'Microsoft.UI.Xaml*', 'Microsoft.NET.Native*',
+    'Microsoft.WebView2*', 'Microsoft.Win32WebViewHost', 'Microsoft.AAD.BrokerPlugin', 'MicrosoftWindows.Client.*',
+    'Microsoft.Windows.*', 'windows.*'
+)
+$script:ProtectedFeatures = @('Windows-Defender*', 'Microsoft-Windows-Subsystem-Defender*', 'WindowsUpdate*', 'Printing-*')
+$script:AdkOscdimgRelative = 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+
+# =================================================================================================
+# Platform backends (Windows only; mocked in tests)
+# =================================================================================================
+
+function Get-GuildaFreeSpaceGB {
+    <# Free space, in GB, of the drive that holds Path. #>
+    [CmdletBinding()]
+    [OutputType([double])]
+    param([Parameter(Mandatory)][string]$Path)
+    $full = [IO.Path]::GetFullPath($Path)
+    $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($full))
+    [math]::Round($drive.AvailableFreeSpace / 1GB, 1)
+}
+
+function Find-GuildaOscdimg {
+    <# Returns the path of oscdimg.exe from the Windows ADK Deployment Tools, or $null. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([string]$AdkRoot)
+    $candidates = @()
+    if ($AdkRoot) { $candidates += Join-Path $AdkRoot 'Deployment Tools\amd64\Oscdimg\oscdimg.exe' }
+    foreach ($pf in ${env:ProgramFiles(x86)}, $env:ProgramFiles) { if ($pf) { $candidates += Join-Path $pf $script:AdkOscdimgRelative } }
+    $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+}
+
+function Mount-GuildaIso {
+    <# Mounts an ISO read-only and returns its root (e.g. E:\). #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Mount ISO read-only')) { return $null }
+    $img = Mount-DiskImage -ImagePath $Path -Access ReadOnly -StorageType ISO -PassThru
+    $letter = ($img | Get-Volume).DriveLetter
+    if (-not $letter) { throw "The ISO was mounted but got no drive letter: $Path" }
+    "${letter}:\"
+}
+
+function Dismount-GuildaIso {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Dismount ISO')) { return }
+    $null = Dismount-DiskImage -ImagePath $Path
+}
+
+function Copy-GuildaDirectory {
+    <# Mirrors a directory tree with robocopy (exit codes 0-7 mean success). #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination, [string[]]$ExcludeDirectory = @())
+    if (-not $PSCmdlet.ShouldProcess("$Source -> $Destination", 'robocopy /E')) { return }
+    $robocopyArgs = @($Source, $Destination, '/E', '/R:2', '/W:2', '/NFL', '/NDL', '/NP', '/NJH')
+    if ($ExcludeDirectory) { $robocopyArgs += '/XD'; $robocopyArgs += $ExcludeDirectory }
+    $null = & robocopy.exe @robocopyArgs
+    if ($LASTEXITCODE -ge 8) { throw "robocopy failed with exit code $LASTEXITCODE ($Source -> $Destination)." }
+}
+
+function Get-GuildaWimImage {
+    <# Lists the images (Index, Name, Edition) of a WIM or ESD. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ImagePath)
+    Get-WindowsImage -ImagePath $ImagePath | ForEach-Object {
+        [pscustomobject]@{ Index = [int]$_.ImageIndex; Name = [string]$_.ImageName }
+    }
+}
+
+function Export-GuildaWimImage {
+    <# Exports one index of a WIM/ESD into a new WIM (maximum compression). #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$SourceImagePath, [Parameter(Mandatory)][int]$SourceIndex, [Parameter(Mandatory)][string]$DestinationImagePath)
+    if (-not $PSCmdlet.ShouldProcess("$SourceImagePath #$SourceIndex -> $DestinationImagePath", 'Export-WindowsImage')) { return }
+    $null = Export-WindowsImage -SourceImagePath $SourceImagePath -SourceIndex $SourceIndex -DestinationImagePath $DestinationImagePath -CompressionType Max -CheckIntegrity
+}
+
+function Mount-GuildaWim {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$ImagePath, [Parameter(Mandatory)][int]$Index, [Parameter(Mandatory)][string]$MountDir)
+    if (-not $PSCmdlet.ShouldProcess("$ImagePath #$Index -> $MountDir", 'Mount-WindowsImage')) { return }
+    if (-not (Test-Path -LiteralPath $MountDir)) { $null = New-Item -ItemType Directory -Path $MountDir -Force }
+    $null = Mount-WindowsImage -ImagePath $ImagePath -Index $Index -Path $MountDir
+}
+
+function Dismount-GuildaWim {
+    <# Unmounts the image, saving (-Save) or discarding the changes. #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$MountDir, [switch]$Save)
+    $what = if ($Save) { 'Dismount-WindowsImage -Save' } else { 'Dismount-WindowsImage -Discard' }
+    if (-not $PSCmdlet.ShouldProcess($MountDir, $what)) { return }
+    if ($Save) { $null = Dismount-WindowsImage -Path $MountDir -Save -CheckIntegrity }
+    else { $null = Dismount-WindowsImage -Path $MountDir -Discard }
+}
+
+function Add-GuildaImagePackage {
+    <# Adds an update package (.msu/.cab) to the mounted image. Checkpoints are found in its folder. #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$MountDir, [Parameter(Mandatory)][string]$PackagePath)
+    if (-not $PSCmdlet.ShouldProcess("$PackagePath -> $MountDir", 'Add-WindowsPackage')) { return }
+    $null = Add-WindowsPackage -Path $MountDir -PackagePath $PackagePath
+}
+
+function Get-GuildaImageAppx {
+    <# Provisioned Appx packages of the mounted image: DisplayName, PackageName. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$MountDir)
+    Get-AppxProvisionedPackage -Path $MountDir | ForEach-Object { [pscustomobject]@{ DisplayName = $_.DisplayName; PackageName = $_.PackageName } }
+}
+
+function Remove-GuildaImageAppx {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$MountDir, [Parameter(Mandatory)][string]$PackageName)
+    if (-not $PSCmdlet.ShouldProcess($PackageName, 'Remove-AppxProvisionedPackage (offline image)')) { return }
+    $null = Remove-AppxProvisionedPackage -Path $MountDir -PackageName $PackageName
+}
+
+function Get-GuildaImageFeatureState {
+    <# 'Enabled', 'Disabled' or 'Absent' for an optional feature of the mounted image. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$MountDir, [Parameter(Mandatory)][string]$FeatureName)
+    $f = Get-WindowsOptionalFeature -Path $MountDir -FeatureName $FeatureName -ErrorAction SilentlyContinue
+    if (-not $f) { return 'Absent' }
+    if ($f.State.ToString() -like 'Enabled*') { 'Enabled' } else { 'Disabled' }
+}
+
+function Disable-GuildaImageFeature {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$MountDir, [Parameter(Mandatory)][string]$FeatureName)
+    if (-not $PSCmdlet.ShouldProcess($FeatureName, 'Disable-WindowsOptionalFeature (offline image)')) { return }
+    $null = Disable-WindowsOptionalFeature -Path $MountDir -FeatureName $FeatureName
+}
+
+function Add-GuildaImageDriver {
+    <# Injects every .inf under DriverPath into the mounted image. #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$MountDir, [Parameter(Mandatory)][string]$DriverPath)
+    if (-not $PSCmdlet.ShouldProcess("$DriverPath -> $MountDir", 'Add-WindowsDriver -Recurse')) { return }
+    $null = Add-WindowsDriver -Path $MountDir -Driver $DriverPath -Recurse
+}
+
+function Invoke-GuildaComponentCleanup {
+    <# DISM /Cleanup-Image /StartComponentCleanup on the mounted image. Never /ResetBase (ADR-0011). #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$MountDir)
+    if (-not $PSCmdlet.ShouldProcess($MountDir, 'Repair-WindowsImage -StartComponentCleanup')) { return }
+    $null = Repair-WindowsImage -Path $MountDir -StartComponentCleanup
+}
+
+function Save-GuildaDownload {
+    <# Downloads a file over HTTPS. #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$Url, [Parameter(Mandatory)][string]$Destination)
+    if (-not $PSCmdlet.ShouldProcess($Url, "Download to $Destination")) { return }
+    $dir = Split-Path -Parent $Destination
+    if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
+    Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+}
+
+function Test-GuildaMicrosoftSignature {
+    <# True when the file has a valid Authenticode signature from Microsoft Corporation. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Path)
+    $sig = Get-AuthenticodeSignature -LiteralPath $Path
+    ($sig.Status -eq 'Valid') -and ($sig.SignerCertificate.Subject -match 'O=Microsoft Corporation')
+}
+
+function Invoke-GuildaOscdimg {
+    <# Runs oscdimg.exe with the given arguments and throws on a non-zero exit code. #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$OscdimgPath, [Parameter(Mandatory)][string[]]$ArgumentList)
+    if (-not $PSCmdlet.ShouldProcess($ArgumentList[-1], 'oscdimg')) { return }
+    $out = & $OscdimgPath @ArgumentList 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "oscdimg failed ($LASTEXITCODE): $($out | Select-Object -Last 5)" }
+}
+
+# =================================================================================================
+# Pure helpers (tested directly)
+# =================================================================================================
+
+function Get-GuildaUpdateManifest {
+    <#
+    .SYNOPSIS
+        Loads and validates builder/manifests/updates.json.
+    .DESCRIPTION
+        Each update: kb (KB1234567), title, kind (SSU | Checkpoint | LCU | DotNet), order (int),
+        windowsVersion (e.g. 26H2), arch (x64), url (HTTPS, Microsoft Update hosts only),
+        fileName (.msu/.cab), sha256, source (catalog page), verifiedOn (YYYY-MM-DD).
+        A Checkpoint must come before the LCU of the same version; there is at most one LCU per version.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Update manifest not found: $Path" }
+    $m = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    if ($m.schemaVersion -ne 1) { throw "Unsupported update manifest schemaVersion '$($m.schemaVersion)' (expected 1)." }
+    $updates = @($m.updates | Where-Object { $_ })
+    foreach ($u in $updates) {
+        foreach ($f in 'kb', 'title', 'kind', 'order', 'windowsVersion', 'arch', 'url', 'fileName', 'sha256', 'source', 'verifiedOn') {
+            if (-not ($u.PSObject.Properties.Name -contains $f) -or [string]::IsNullOrWhiteSpace([string]$u.$f)) { throw "Update manifest entry is missing '$f': $($u | ConvertTo-Json -Compress)" }
+        }
+        if ($u.kb -notmatch '^KB\d{6,8}$') { throw "Invalid kb '$($u.kb)'." }
+        if ($u.kind -notin $script:UpdateKinds) { throw "$($u.kb): kind must be one of $($script:UpdateKinds -join ', ')." }
+        if ($u.arch -ne 'x64') { throw "$($u.kb): only x64 is supported (ADR-0008)." }
+        if ($u.windowsVersion -notmatch '^\d{2}H\d$') { throw "$($u.kb): windowsVersion must look like 26H2." }
+        if ($u.fileName -notmatch '^[A-Za-z0-9._-]+\.(msu|cab)$') { throw "$($u.kb): fileName must be a plain .msu/.cab file name." }
+        if (-not (Test-GuildaSha256Format -Value $u.sha256)) { throw "$($u.kb): invalid sha256." }
+        $uri = $null
+        if (-not [Uri]::TryCreate([string]$u.url, 'Absolute', [ref]$uri) -or $uri.Scheme -ne 'https' -or $uri.Host -notmatch $script:UpdateHostPattern) {
+            throw "$($u.kb): url must be HTTPS on a Microsoft Update download host."
+        }
+    }
+    foreach ($group in $updates | Group-Object windowsVersion) {
+        $lcu = @($group.Group | Where-Object kind -EQ 'LCU')
+        if ($lcu.Count -gt 1) { throw "More than one LCU for $($group.Name): keep only the latest." }
+        foreach ($cp in $group.Group | Where-Object kind -EQ 'Checkpoint') {
+            if ($lcu.Count -eq 0) { throw "$($cp.kb): a Checkpoint needs the LCU it leads to in the same manifest." }
+            if ([int]$cp.order -ge [int]$lcu[0].order) { throw "$($cp.kb): a Checkpoint must have a lower order than the LCU." }
+        }
+    }
+    $m
+}
+
+function Get-GuildaOscdimgArgument {
+    <#
+    .SYNOPSIS
+        Arguments for a hybrid BIOS + UEFI install ISO, using the boot files of the source media.
+    .DESCRIPTION
+        oscdimg -m -o -u2 -udfver102 -l<label> -bootdata:2#p0,e,b<etfsboot.com>#pEF,e,b<efisys.bin> <src> <iso>
+        The boot files are taken from the extracted media as they are, so the signed boot manager is
+        exactly Microsoft's. -NoPrompt uses efisys_noprompt.bin (no "press any key" on UEFI; VMs).
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)][string]$SourceDir, [Parameter(Mandatory)][string]$IsoPath,
+        [ValidatePattern('^[A-Z0-9_]{1,32}$')][string]$Label = 'GUILDAOS_W11',
+        [switch]$NoPrompt
+    )
+    $etfs = Join-Path $SourceDir 'boot/etfsboot.com'
+    $efiName = if ($NoPrompt) { 'efisys_noprompt.bin' } else { 'efisys.bin' }
+    $efi = Join-Path $SourceDir "efi/microsoft/boot/$efiName"
+    foreach ($f in $etfs, $efi) { if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Boot file not found in the extracted media: $f" } }
+    @('-m', '-o', '-u2', '-udfver102', "-l$Label", "-bootdata:2#p0,e,b$etfs#pEF,e,b$efi", $SourceDir, $IsoPath)
+}
+
+function Get-GuildaFirstLogonCommand {
+    <#
+    .SYNOPSIS
+        FirstLogonCommands that install PowerShell 7 (MSI injected by stage 06) and apply a profile.
+    .DESCRIPTION
+        FirstLogonCommands run once, elevated, at the first sign-in of an administrator. They are used
+        instead of SetupComplete.cmd, which Windows skips when an OEM product key is used (physical
+        PCs with a firmware key). Output goes to %ProgramData%\GuildaOS\logs.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{0,31}$')][string]$ProfileName)
+    $logs = '%ProgramData%\GuildaOS\logs'
+    @(
+        "cmd.exe /c msiexec.exe /i `"%ProgramData%\GuildaOS\setup\PowerShell-x64.msi`" /quiet /norestart ADD_PATH=1 USE_MU=1 ENABLE_MU=1 /l*v `"$logs\powershell-msi.log`""
+        "cmd.exe /c `"`"%ProgramFiles%\PowerShell\7\pwsh.exe`" -NoProfile -File `"%ProgramData%\GuildaOS\layer\provisioning\Invoke-GuildaProvision.ps1`" -Profile $ProfileName -NoRestorePoint >> `"$logs\firstlogon.log`" 2>&1`""
+    )
+}
+
+function Test-GuildaProtectedAppx {
+    <# True when an Appx package name must never be removed from an image. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Name)
+    foreach ($p in $script:ProtectedAppx) { if ($Name -like $p) { return $true } }
+    $false
+}
+
+function Test-GuildaProtectedFeature {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Name)
+    foreach ($p in $script:ProtectedFeatures) { if ($Name -like $p) { return $true } }
+    $false
+}
+
+# =================================================================================================
+# Build runner
+# =================================================================================================
+
+function Get-GuildaBuildStage {
+    <# Lists the stage scripts (NN-name.ps1) in order. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$StagesRoot)
+    Get-ChildItem -LiteralPath $StagesRoot -Filter '*.ps1' -File | Where-Object Name -Match '^\d{2}-[a-z0-9-]+\.ps1$' | Sort-Object Name |
+        ForEach-Object { [pscustomobject]@{ Number = [int]$_.Name.Substring(0, 2); Name = $_.BaseName; Path = $_.FullName } }
+}
+
+function Invoke-GuildaBuild {
+    <#
+    .SYNOPSIS
+        Runs the stages in order with a shared context and records the result in <WorkDir>/build.json.
+    .DESCRIPTION
+        Each stage script takes -Context (hashtable) and returns a result hashtable (Status, Message,
+        Data). If a stage fails while the image is mounted (Context.Mounted), the image is unmounted
+        with -Discard so that no half-modified WIM is left behind; the error is then rethrown.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][hashtable]$Context,
+        [Parameter(Mandatory)][string]$StagesRoot,
+        [ValidateRange(1, 99)][int]$From = 1,
+        [ValidateRange(1, 99)][int]$To = 99
+    )
+    $report = [ordered]@{ schemaVersion = 1; buildId = $Context.BuildId; startedUtc = (Get-Date).ToUniversalTime().ToString('o'); stages = [System.Collections.Generic.List[object]]::new(); status = 'Running' }
+    $reportPath = Join-Path $Context.WorkDir 'build.json'
+    if (-not (Test-Path -LiteralPath $Context.WorkDir)) { $null = New-Item -ItemType Directory -Path $Context.WorkDir -Force }
+    $contextPath = Join-Path $Context.WorkDir 'context.json'
+    $save = {
+        $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reportPath -Encoding utf8
+        # Plain values only (paths, index, flags) so that -Resume can continue; never the unattend secrets.
+        $plain = [ordered]@{}
+        foreach ($k in $Context.Keys | Sort-Object) {
+            $v = $Context[$k]
+            if ($k -ne 'Unattend' -and ($v -is [string] -or $v -is [int] -or $v -is [bool] -or $v -is [double])) { $plain[$k] = $v }
+        }
+        $plain | ConvertTo-Json | Set-Content -LiteralPath $contextPath -Encoding utf8
+    }
+
+    try {
+        foreach ($stage in Get-GuildaBuildStage -StagesRoot $StagesRoot | Where-Object { $_.Number -ge $From -and $_.Number -le $To }) {
+            Write-GuildaLog -Component $script:Component -Message "== $($stage.Name)"
+            $started = Get-Date
+            try {
+                # The script is compiled here so that it runs in this module's scope (and sees its functions).
+                $sb = [scriptblock]::Create((Get-Content -LiteralPath $stage.Path -Raw))
+                $r = & $sb -Context $Context
+                if ($r -isnot [hashtable]) { $r = @{ Status = 'Done' } }
+                $entry = [ordered]@{ stage = $stage.Name; status = ($r['Status'] ?? 'Done'); message = $r['Message']; data = $r['Data']; seconds = [int]((Get-Date) - $started).TotalSeconds }
+                $report.stages.Add($entry)
+                Write-GuildaLog -Component $script:Component -Message "$($stage.Name): $($entry.status)$(if ($entry.message) { " - $($entry.message)" })"
+            } catch {
+                $report.stages.Add([ordered]@{ stage = $stage.Name; status = 'Failed'; message = $_.Exception.Message; seconds = [int]((Get-Date) - $started).TotalSeconds })
+                throw
+            } finally { & $save }
+        }
+        $report.status = 'Succeeded'
+    } catch {
+        $report.status = 'Failed'
+        if ($Context['Mounted']) {
+            Write-GuildaLog -Level Warning -Component $script:Component -Message "Discarding the mounted image at $($Context.MountDir) after the failure."
+            try { Dismount-GuildaWim -MountDir $Context.MountDir -Confirm:$false; $Context.Mounted = $false }
+            catch { Write-GuildaLog -Level Error -Component $script:Component -Message "Could not discard the image: $($_.Exception.Message). Run: Dismount-WindowsImage -Path '$($Context.MountDir)' -Discard; then Clear-WindowsCorruptMountPoint." }
+        }
+        throw
+    } finally {
+        $report.finishedUtc = (Get-Date).ToUniversalTime().ToString('o')
+        & $save
+    }
+    [pscustomobject]$report
+}
+
+Export-ModuleMember -Function Get-GuildaFreeSpaceGB, Find-GuildaOscdimg, Mount-GuildaIso, Dismount-GuildaIso, Copy-GuildaDirectory,
+    Get-GuildaWimImage, Export-GuildaWimImage, Mount-GuildaWim, Dismount-GuildaWim, Add-GuildaImagePackage, Get-GuildaImageAppx,
+    Remove-GuildaImageAppx, Get-GuildaImageFeatureState, Disable-GuildaImageFeature, Add-GuildaImageDriver, Invoke-GuildaComponentCleanup,
+    Save-GuildaDownload, Test-GuildaMicrosoftSignature, Invoke-GuildaOscdimg, Get-GuildaUpdateManifest, Get-GuildaOscdimgArgument,
+    Get-GuildaFirstLogonCommand, Test-GuildaProtectedAppx, Test-GuildaProtectedFeature, Get-GuildaBuildStage, Invoke-GuildaBuild

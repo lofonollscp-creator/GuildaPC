@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "description": "Updates integrated by builder stage 04, per Windows version. Fill each entry from the Microsoft Update Catalog (https://www.catalog.update.microsoft.com): open the KB, choose the x64 package for your version, copy the download link (url), the file name and the SHA-256 (compute it with Get-FileHash after downloading once if the catalog does not show it). kind: SSU | Checkpoint | LCU | DotNet. A Checkpoint needs the LCU it leads to, with a higher order. Keep only the latest LCU per version. Fields: kb, title, kind, order, windowsVersion (e.g. 26H2), arch (x64), url, fileName, sha256, source, verifiedOn (YYYY-MM-DD). With no entry for a version, stage 04 is skipped and Windows Update updates the system after installing.",
+  "updates": []
+}
