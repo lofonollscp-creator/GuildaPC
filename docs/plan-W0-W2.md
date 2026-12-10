@@ -33,3 +33,15 @@ Plan original:
 3. WSL2 con Ubuntu 26.04, Podman Desktop, VS Code, toolchains (Python/uv, Node LTS, Go, Rust, OpenJDK, .NET).
 4. Claude Code nativo (`irm https://claude.ai/install.ps1 | iex`), verificado con `claude doctor`.
 5. Aceptación: todas las apps abren, `winget upgrade --all` limpio, Windows Update intacto.
+
+## W3 — Builder de ISO ⏳ (en curso)
+
+Alcance acordado en [ADR-0011](decisions/0011-iso-builder-scope.md): ADK (`oscdimg`), actualizaciones del
+Catálogo integradas, limpieza conservadora sin `/ResetBase`, solo VM por ahora.
+
+1. `builder/New-GuildaIso.ps1` + `builder/stages/01-verify` … `10-iso`, cada etapa con `-WhatIf` y su propio log.
+2. Manifiesto `builder/manifests/updates.json` (URL, KB, SHA-256) y comprobación de firma.
+3. Inyección de `provisioning/` en `C:\ProgramData\GuildaOS` y `SetupComplete.cmd`; `autounattend.xml` del generador de W1.
+4. Tests con DISM simulado; prueba real en la VM (BIOS/UEFI, Secure Boot, instalación desatendida, perfil aplicado).
+5. Guía y lista de comprobación de instalación en PC físico (genérica hasta conocer el equipo).
+
