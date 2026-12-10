@@ -15,7 +15,7 @@ never redistributed** (see [ADR-0002](docs/decisions/0002-windows-edition-and-li
 |---|---|---|
 | **W0** | Repository, ADRs, ⚠️ verification, reproducible test VMs (Hyper-V + QEMU/KVM) | ✅ code done · ⏳ VM run on the owner's machine |
 | **W1** | Provisioning engine with journal/undo, `base` profile (privacy, Copilot/Recall off, branding), autounattend | ✅ code done · ⏳ VM acceptance |
-| W2 | Software profiles: office, web, dev | ⏳ next |
+| **W2** | Software profiles (essentials, web, office, dev, full): Brave, Chrome, VS Code (telemetry off by policy), Claude Desktop/Code, Microsoft 365 Apps, toolchains, WSL2 | ✅ code done · ⏳ VM acceptance |
 | W3–W10 | ISO builder, AI core, privileged service, UI, MCP, pentest, self-modification, release | — |
 
 Full specification: [`docs/spec/GuildaOS-Windows-spec.md`](docs/spec/GuildaOS-Windows-spec.md).
@@ -28,6 +28,7 @@ docs/            ADRs, spec, verification log, learning notes, user docs (es/en)
 learning/        measurable experiments (metrics scripts and results)
 tools/vm/        reproducible test VMs: hyperv/ (PowerShell module) and qemu/ (bash)
 tools/common/    shared PowerShell helpers (logging, hash verification)
+tools/software/  winget id checker and DSC v3 exporter for the software profiles
 builder/         (W3) local ISO builder; manifests/ holds expected official ISO hashes
 provisioning/    (W1) post-install layer applied to official Windows 11
 src/             (W4+) guilda-core, guilda-privsvc, guilda-ui, guilda-cli, guilda-mcp
@@ -64,6 +65,15 @@ Step-by-step guides: [es](docs/user/es/vm-de-pruebas.md) · [en](docs/user/en/te
 ```
 
 Guides: [es](docs/user/es/provisioning.md) · [en](docs/user/en/provisioning.md).
+
+## Installing the software (W2)
+
+```powershell
+.\provisioning\Invoke-GuildaProvision.ps1 -Profile full -WhatIf   # base + web + office + dev
+.\provisioning\Invoke-GuildaProvision.ps1 -Profile full -IncludeOptional office.libreoffice
+```
+
+Guides: [es](docs/user/es/software.md) · [en](docs/user/en/software.md).
 
 ## Development
 

@@ -22,7 +22,11 @@ Plan original:
 6. Reversibilidad: export del registro y lista de cambios antes de aplicar; `-Undo` con el último informe.
 7. Aceptación: perfil aplicado en la VM limpia, segunda ejecución sin cambios, reversible, Windows Update funcionando. Métricas `w1-base` comparadas con `w0-clean`.
 
-## W2 — Software completo
+## W2 — Software completo ✅ (código) · ⏳ (aceptación en VM)
+
+Hecho: tipos `WinGetPackage`, `OfficeC2R` y `WslDistribution` con diario y undo (ADR-0010); perfiles `essentials`, `web`, `office`, `dev`, `full`; Brave, Chrome, VS Code con telemetría desactivada por política, Claude Desktop, Microsoft 365 Apps para empresas; comprobador de ids y exportador DSC v3. Pendiente en la VM: ids de winget, `ca-es` en Office, políticas en `brave://policy`/`chrome://policy`/VS Code, todas las apps abren, `winget upgrade --all` limpio y Windows Update intacto.
+
+Plan original:
 
 1. Perfiles `office`, `web` y `dev` (sin IA) en DSC v3, con IDs de winget verificados uno a uno.
 2. Manifiesto de versiones fijadas y hashes para lo que no viene de winget.
