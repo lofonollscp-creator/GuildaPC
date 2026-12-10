@@ -12,7 +12,7 @@ use guilda_ui_client::rpc::{Connection, Error};
 use guilda_ui_client::transport;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, UserAttentionType, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
 const NOTIFICATION_EVENT: &str = "guilda://notification";
@@ -30,15 +30,31 @@ struct CommandError {
 impl From<Error> for CommandError {
     fn from(error: Error) -> Self {
         match error {
-            Error::Rpc { code, message, data } => Self { code: Some(code), message, data },
-            Error::Disconnected(_) => Self { code: None, message: error.to_string(), data: None },
+            Error::Rpc {
+                code,
+                message,
+                data,
+            } => Self {
+                code: Some(code),
+                message,
+                data,
+            },
+            Error::Disconnected(_) => Self {
+                code: None,
+                message: error.to_string(),
+                data: None,
+            },
         }
     }
 }
 
 impl From<transport::ConnectError> for CommandError {
     fn from(error: transport::ConnectError) -> Self {
-        Self { code: None, message: error.to_string(), data: None }
+        Self {
+            code: None,
+            message: error.to_string(),
+            data: None,
+        }
     }
 }
 
@@ -109,9 +125,19 @@ async fn connect(app: AppHandle, core: State<'_, Core>) -> Reply {
     let forward = app.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(n) = notifications.recv().await {
-            if api::forwarded(&n.method) {
-                let _ = forward.emit(NOTIFICATION_EVENT, json!({"method": n.method, "params": n.params}));
+            if !api::forwarded(&n.method) {
+                continue;
             }
+            if n.method == "approval.requested"
+                && let Some(window) = forward.get_webview_window("main")
+            {
+                // The shell does not toast for this window's approvals: flash the taskbar button instead.
+                let _ = window.request_user_attention(Some(UserAttentionType::Informational));
+            }
+            let _ = forward.emit(
+                NOTIFICATION_EVENT,
+                json!({"method": n.method, "params": n.params}),
+            );
         }
         let reason = closed.await.ok().flatten();
         let _ = forward.emit(CLOSED_EVENT, json!({"reason": reason}));
@@ -130,11 +156,23 @@ async fn session_close(core: State<'_, Core>, session_id: String) -> Reply {
 }
 
 #[tauri::command]
-async fn session_send(core: State<'_, Core>, session_id: String, text: String, attachments: Vec<String>) -> Reply {
-    if let Some(path) = core.grants.lock().expect("grants lock").first_refused(&attachments) {
+async fn session_send(
+    core: State<'_, Core>,
+    session_id: String,
+    text: String,
+    attachments: Vec<String>,
+) -> Reply {
+    if let Some(path) = core
+        .grants
+        .lock()
+        .expect("grants lock")
+        .first_refused(&attachments)
+    {
         return Err(CommandError {
             code: None,
-            message: "Attach files with the button, by dropping them on the window or from Explorer.".into(),
+            message:
+                "Attach files with the button, by dropping them on the window or from Explorer."
+                    .into(),
             data: Some(json!({"path": path, "reason": "not_chosen"})),
         });
     }
@@ -171,11 +209,17 @@ async fn history_delete(core: State<'_, Core>, conversation_id: Option<String>) 
 #[tauri::command]
 async fn pick_files(app: AppHandle, core: State<'_, Core>) -> Result<Vec<String>, CommandError> {
     let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog().file().set_title("Attach files").pick_files(move |files| {
-        let _ = tx.send(files);
-    });
+    app.dialog()
+        .file()
+        .set_title("Attach files")
+        .pick_files(move |files| {
+            let _ = tx.send(files);
+        });
     let chosen = rx.await.ok().flatten().unwrap_or_default();
-    let paths = chosen.into_iter().filter_map(|f| f.into_path().ok()).map(|p| p.to_string_lossy().into_owned());
+    let paths = chosen
+        .into_iter()
+        .filter_map(|f| f.into_path().ok())
+        .map(|p| p.to_string_lossy().into_owned());
     Ok(core.grants.lock().expect("grants lock").grant(paths))
 }
 
@@ -187,8 +231,9 @@ fn take_asked(core: State<'_, Core>) -> Offer {
 
 /// Grant the files among `paths` and keep the folders apart.
 fn sort_out(core: &Core, paths: Vec<String>) -> Offer {
-    let (folders, files): (Vec<String>, Vec<String>) =
-        paths.into_iter().partition(|p| std::path::Path::new(p).is_dir());
+    let (folders, files): (Vec<String>, Vec<String>) = paths
+        .into_iter()
+        .partition(|p| std::path::Path::new(p).is_dir());
     let paths = core.grants.lock().expect("grants lock").grant(files);
     Offer { paths, folders }
 }
@@ -220,7 +265,10 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
-                let paths = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+                let paths = paths
+                    .iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect();
                 grant_and_offer(window.app_handle(), paths);
             }
         })

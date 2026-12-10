@@ -27,7 +27,9 @@ impl Grants {
         let mut kept = Vec::new();
         for path in paths {
             let path = path.into();
-            if !is_absolute(&path) || (self.paths.len() >= MAX_GRANTS && !self.paths.contains(&path)) {
+            if !is_absolute(&path)
+                || (self.paths.len() >= MAX_GRANTS && !self.paths.contains(&path))
+            {
                 continue;
             }
             self.paths.insert(path.clone());
@@ -52,7 +54,10 @@ pub fn is_absolute(path: &str) -> bool {
         return true;
     }
     let b = path.as_bytes();
-    let drive = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/');
+    let drive = b.len() >= 3
+        && b[0].is_ascii_alphabetic()
+        && b[1] == b':'
+        && (b[2] == b'\\' || b[2] == b'/');
     drive || path.starts_with(r"\\") || Path::new(path).is_absolute()
 }
 
@@ -86,7 +91,10 @@ mod tests {
         assert_eq!(kept, ["C:\\Users\\a\\note.txt", "/home/a/x.png"]);
         assert!(grants.allows("C:\\Users\\a\\note.txt"));
         assert!(!grants.allows("relative.txt"));
-        let asked = vec!["/home/a/x.png".to_owned(), "C:\\Windows\\win.ini".to_owned()];
+        let asked = vec![
+            "/home/a/x.png".to_owned(),
+            "C:\\Windows\\win.ini".to_owned(),
+        ];
         assert_eq!(grants.first_refused(&asked), Some("C:\\Windows\\win.ini"));
     }
 
@@ -111,7 +119,10 @@ mod tests {
 
     #[test]
     fn ask_takes_the_paths_after_the_flag() {
-        assert_eq!(asked_paths(["guilda-chat.exe", "--ask", "C:\\a.txt", "C:\\b"]), ["C:\\a.txt", "C:\\b"]);
+        assert_eq!(
+            asked_paths(["guilda-chat.exe", "--ask", "C:\\a.txt", "C:\\b"]),
+            ["C:\\a.txt", "C:\\b"]
+        );
         assert!(asked_paths(["guilda-chat.exe"]).is_empty());
     }
 }

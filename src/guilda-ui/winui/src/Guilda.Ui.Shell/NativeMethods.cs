@@ -40,6 +40,15 @@ internal unsafe struct NotifyIconData
     public nint BalloonIcon;
 }
 
+/// <summary>COPYDATASTRUCT (WM_COPYDATA).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct CopyData
+{
+    public nuint Tag;
+    public uint Size;
+    public nint Data;
+}
+
 [StructLayout(LayoutKind.Sequential)]
 internal struct Point
 {
@@ -52,6 +61,8 @@ internal static partial class NativeMethods
     public const uint WM_NULL = 0x0000;
     public const uint WM_DESTROY = 0x0002;
     public const uint WM_CONTEXTMENU = 0x007B;
+    public const uint WM_COPYDATA = 0x004A;
+    public const uint ASFW_ANY = 0xFFFFFFFF;
     public const uint WM_HOTKEY = 0x0312;
     public const uint WM_APP = 0x8000;
     public const uint WM_LBUTTONUP = 0x0202;
@@ -149,6 +160,16 @@ internal static partial class NativeMethods
 
     [LibraryImport("user32.dll")]
     public static partial uint GetDpiForWindow(nint window);
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint FindWindow(string className, string? windowName);
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    public static partial nint SendMessage(nint window, uint message, nint wParam, nint lParam);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AllowSetForegroundWindow(uint processId);
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint GetModuleHandle(string? name);

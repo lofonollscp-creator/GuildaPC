@@ -189,9 +189,13 @@ public sealed class ChatViewModel : Observable
         return trimmed[(trimmed.LastIndexOfAny(['\\', '/']) + 1)..];
     }
 
-    private static bool IsAbsolute(string path) =>
-        path.StartsWith('/') || path.StartsWith(@"\\", StringComparison.Ordinal)
-        || (path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/');
+    /// <summary>Absolute on Windows (<c>C:\…</c>, <c>\\server\…</c>) or POSIX, whatever OS this runs on.</summary>
+    public static bool IsAbsolute(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return path.StartsWith('/') || path.StartsWith(@"\\", StringComparison.Ordinal)
+            || (path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/');
+    }
 
     /// <summary>Raised when a change needs approval, so the shell can show a toast if the window is hidden.</summary>
     public event Action<ApprovalPrompt>? ApprovalRequested;

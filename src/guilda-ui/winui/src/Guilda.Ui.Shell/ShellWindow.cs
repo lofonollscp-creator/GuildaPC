@@ -15,7 +15,7 @@ internal sealed record MenuEntry(int Id, string Text, bool Checked = false, bool
 /// Its messages arrive on the UI thread, which pumps them for WinUI.</summary>
 internal sealed unsafe class ShellWindow : IDisposable
 {
-    private const string ClassName = "GuildaOS.ShellWindow";
+    public const string ClassName = "GuildaOS.ShellWindow";
     private const int HotkeyId = 1;
     private const uint TrayCallback = WM_APP + 1;
     private static ShellWindow? _instance; // one per process; the window procedure is static
@@ -69,6 +69,29 @@ internal sealed unsafe class ShellWindow : IDisposable
 
     /// <summary>A menu entry was chosen (its id).</summary>
     public event Action<int>? MenuChosen;
+
+    /// <summary>Another shell instance forwarded <c>--ask</c> paths (Explorer's "Ask Guilda").</summary>
+    public event Action<IReadOnlyList<string>>? AskReceived;
+
+    /// <summary>Hand <paramref name="paths"/> to the running shell's window, from a second instance.
+    /// False if no shell window was found.</summary>
+    public static bool ForwardAsk(IReadOnlyList<string> paths)
+    {
+        var window = FindWindow(ClassName, null);
+        if (window == 0)
+        {
+            return false;
+        }
+        var data = AskMessage.Encode(paths);
+        // This process was started by Explorer with the user's click, so it may lend the foreground to the
+        // running shell, which then brings the chat window up.
+        AllowSetForegroundWindow(ASFW_ANY);
+        fixed (byte* bytes = data)
+        {
+            var copy = new CopyData { Tag = AskMessage.Tag, Size = (uint)data.Length, Data = (nint)bytes };
+            return SendMessage(window, WM_COPYDATA, 0, (nint)(&copy)) != 0;
+        }
+    }
 
     public nint Handle => _window;
 
@@ -167,12 +190,37 @@ internal sealed unsafe class ShellWindow : IDisposable
             }
             return 0;
         }
+        if (message == WM_COPYDATA)
+        {
+            var copy = (CopyData*)lParam;
+            if (copy is null || copy->Tag != AskMessage.Tag || copy->Size > AskMessage.MaxBytes)
+            {
+                return 0;
+            }
+            var paths = AskMessage.Decode(new ReadOnlySpan<byte>((void*)copy->Data, (int)copy->Size));
+            if (paths.Count == 0)
+            {
+                return 0;
+            }
+            // The sender waits in SendMessage: act after returning.
+            PostAsk(paths);
+            return 1;
+        }
         if (message == _taskbarCreated && _taskbarCreated != 0)
         {
             AddIcon();
             return 0;
         }
         return DefWindowProc(_window, message, wParam, lParam);
+    }
+
+    private void PostAsk(IReadOnlyList<string> paths)
+    {
+        var handler = AskReceived;
+        if (handler is not null)
+        {
+            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => handler(paths));
+        }
     }
 
     [UnmanagedCallersOnly]

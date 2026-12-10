@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Guilda.Ui.Client;
 using Microsoft.UI.Dispatching;
@@ -7,7 +8,9 @@ using Microsoft.UI.Xaml;
 namespace Guilda.Ui.Shell;
 
 /// <summary>The shell host: one per user session. It owns the tray icon, the global shortcut, the toasts,
-/// the daemon and the chat window. A second start only brings the first one's window up.</summary>
+/// the daemon and the chat window. A second start only brings the first one's window up, or hands its
+/// <c>--ask</c> paths (Explorer's "Ask Guilda") to the first one. With <c>ui.frontend = "tauri"</c> the chat is
+/// the Tauri window (guilda-chat.exe, next to this exe; ADR-0015), started or brought up from here.</summary>
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
     Justification = "The Application object lives as long as the process; QuitAsync releases everything it owns.")]
 public partial class App : Application
@@ -29,6 +32,25 @@ public partial class App : Application
     private Toasts? _toasts;
     private InitializeResult? _info;
     private string _hotkeyText = Hotkey.Default;
+    private readonly List<string> _pendingAsk = [];
+    private bool _tauriMissingShown;
+
+    private static string TauriPath => Path.Join(AppContext.BaseDirectory, "guilda-chat.exe");
+
+    private bool UseTauri
+    {
+        get
+        {
+            var configured = _info?.Ui.Frontend;
+            var installed = File.Exists(TauriPath);
+            if (configured == Frontend.Tauri && !installed && !_tauriMissingShown)
+            {
+                _tauriMissingShown = true;
+                _window?.ShowProblem("ui.frontend is \"tauri\" but guilda-chat.exe is not installed; using this window.");
+            }
+            return Frontend.Choose(configured, installed) == Frontend.Tauri;
+        }
+    }
 
     public App() => InitializeComponent();
 
@@ -38,22 +60,28 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var shellArgs = ShellArgs.Parse(Environment.GetCommandLineArgs().Skip(1));
         _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\GuildaOS.Shell.Show");
         _single = new Mutex(true, @"Local\GuildaOS.Shell", out var first);
         if (!first)
         {
-            _showSignal.Set(); // the running shell shows its window
+            // The running shell takes the files, or just shows its window.
+            if (shellArgs.Ask.Count == 0 || !ShellWindow.ForwardAsk(shellArgs.Ask))
+            {
+                _showSignal.Set();
+            }
             Exit();
             return;
         }
         _ui = DispatcherQueue.GetForCurrentThread();
-        _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => _ui.TryEnqueue(ShowWindow), null, -1, false);
+        _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => _ui.TryEnqueue(OpenChat), null, -1, false);
 
         _window = new MainWindow();
-        _toasts = new Toasts(() => _ui.TryEnqueue(ShowWindow));
+        _toasts = new Toasts(() => _ui.TryEnqueue(OpenChat));
         _shell = new ShellWindow(Path.Join(AppContext.BaseDirectory, "guilda.ico"));
-        _shell.HotkeyPressed += () => _window.Toggle();
-        _shell.TrayActivated += ShowWindow;
+        _shell.HotkeyPressed += ToggleChat;
+        _shell.TrayActivated += OpenChat;
+        _shell.AskReceived += Ask;
         _shell.MenuRequested = Menu;
         _shell.MenuChosen += OnMenu;
         RegisterHotkey(Hotkey.Default);
@@ -64,7 +92,11 @@ public partial class App : Application
         _daemon.Problem += (text, fatal) => _ui.TryEnqueue(() => OnProblem(text, fatal));
         _daemon.Start();
 
-        if (!Environment.GetCommandLineArgs().Contains("--background", StringComparer.OrdinalIgnoreCase))
+        if (shellArgs.Ask.Count > 0)
+        {
+            Ask(shellArgs.Ask);
+        }
+        else if (!shellArgs.Background)
         {
             ShowWindow();
         }
@@ -72,13 +104,80 @@ public partial class App : Application
 
     private void ShowWindow() => _window?.ShowAndFocus();
 
+    /// <summary>The tray, a toast or a second start: the configured chat window.</summary>
+    private void OpenChat()
+    {
+        if (UseTauri)
+        {
+            LaunchTauri([]);
+        }
+        else
+        {
+            ShowWindow();
+        }
+    }
+
+    private void ToggleChat()
+    {
+        if (UseTauri)
+        {
+            LaunchTauri([]); // the Tauri window comes up; it hides itself with its own controls
+        }
+        else
+        {
+            _window?.Toggle();
+        }
+    }
+
+    /// <summary>Files and folders from Explorer's "Ask Guilda": queued until the daemon is connected (the
+    /// frontend is known only then), then handed to the chat window.</summary>
+    private void Ask(IReadOnlyList<string> paths)
+    {
+        if (_window?.ViewModel is null)
+        {
+            _pendingAsk.AddRange(paths);
+            ShowWindow();
+            return;
+        }
+        if (UseTauri)
+        {
+            LaunchTauri(paths);
+            return;
+        }
+        ShowWindow();
+        _window.AddPaths(paths);
+    }
+
+    /// <summary>Start guilda-chat.exe; its single-instance plugin hands the files to a running window.</summary>
+    private void LaunchTauri(IReadOnlyList<string> paths)
+    {
+        var start = new ProcessStartInfo(TauriPath) { UseShellExecute = false };
+        if (paths.Count > 0)
+        {
+            start.ArgumentList.Add("--ask");
+            foreach (var path in paths)
+            {
+                start.ArgumentList.Add(path);
+            }
+        }
+        try
+        {
+            using var process = Process.Start(start);
+        }
+        catch (Exception exc) when (exc is System.ComponentModel.Win32Exception or IOException)
+        {
+            ShowWindow();
+            _window?.ShowProblem($"Could not start guilda-chat.exe: {exc.Message}");
+        }
+    }
+
     private async Task OnConnectedAsync(CoreClient client, InitializeResult info)
     {
         _info = info;
         var viewModel = new ChatViewModel(client, action => _ui!.TryEnqueue(() => action()));
         viewModel.ApprovalRequested += prompt =>
         {
-            if (_window?.IsShown != true)
+            if (_window?.IsShown != true && !UseTauri)
             {
                 _toasts?.Show("GuildaOS needs your approval", $"{prompt.Tool}: open the chat to approve or reject it.");
             }
@@ -96,6 +195,16 @@ public partial class App : Application
         }
         UpdateTip(viewModel);
         await _window!.AttachAsync(viewModel, info).ConfigureAwait(true);
+        if (_pendingAsk.Count > 0)
+        {
+            var paths = _pendingAsk.ToList();
+            _pendingAsk.Clear();
+            if (UseTauri)
+            {
+                _window.AppWindow.Hide(); // it was shown while connecting; the Tauri window takes over
+            }
+            Ask(paths);
+        }
     }
 
     private void RegisterHotkey(string text)
@@ -154,17 +263,29 @@ public partial class App : Application
         switch (id)
         {
             case MenuOpen:
-                ShowWindow();
+                OpenChat();
+                break;
+            case MenuNewChat when UseTauri:
+                LaunchTauri([]); // the Tauri window has its own "New chat"
                 break;
             case MenuNewChat:
                 ShowWindow();
                 await _window!.NewChatAsync(save: true).ConfigureAwait(true);
                 break;
             case MenuUndoUser or MenuUndoSystem:
-                ShowWindow();
+                // Undo runs on the shell's own connection; with the Tauri window the result is a toast.
+                var tauri = UseTauri;
+                if (!tauri)
+                {
+                    ShowWindow();
+                }
                 if (_window?.ViewModel is { } vm)
                 {
                     await vm.UndoAsync(id == MenuUndoUser ? UndoScope.User : UndoScope.System).ConfigureAwait(true);
+                    if (tauri && vm.Items.LastOrDefault() is Notice notice)
+                    {
+                        _toasts?.Show("GuildaOS", notice.Text);
+                    }
                 }
                 break;
             case MenuAutostart:
