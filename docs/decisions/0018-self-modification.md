@@ -1,6 +1,6 @@
 # ADR-0018: W9: self-modification with local packages, an overlay and local ISO rebuilds
 
-- **Status:** proposed (to be confirmed by the owner at the end of W9)
+- **Status:** accepted (by the owner at the end of W9, 2026-12-10)
 - **Date:** 2026-12-10
 - **Milestone:** W9
 
