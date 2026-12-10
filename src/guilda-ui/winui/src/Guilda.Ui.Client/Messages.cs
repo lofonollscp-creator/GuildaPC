@@ -29,7 +29,9 @@ public sealed record InitializeParams(int Protocol, ClientInfo? Client = null);
 public sealed record SessionOpenParams(string? Provider = null, string? Model = null, string? ConversationId = null,
                                        bool? Save = null);
 public sealed record SessionCloseParams(string SessionId);
-public sealed record SessionSendParams(string SessionId, string Text);
+/// <summary>A file to attach (protocol 1.1, feature "attachments"): an absolute path the daemon reads.</summary>
+public sealed record AttachmentRef(string Path);
+public sealed record SessionSendParams(string SessionId, string Text, IReadOnlyList<AttachmentRef>? Attachments = null);
 public sealed record TurnCancelParams(string TurnId);
 public sealed record ApprovalRespondParams(string ApprovalId, bool Approved);
 public sealed record EmptyParams;
@@ -49,9 +51,16 @@ public sealed record HistoryInfo(bool Enabled, bool Encrypted);
 public sealed record ProviderInfo(string Name, string? Model, bool Default);
 public sealed record UiSettings(string Frontend, string Hotkey);
 public sealed record InitializeResult(int Protocol, string CoreVersion, HistoryInfo History,
-                                      IReadOnlyList<ProviderInfo> Providers, bool Privileged, UiSettings Ui);
+                                      IReadOnlyList<ProviderInfo> Providers, bool Privileged, UiSettings Ui,
+                                      IReadOnlyList<string>? Features = null)
+{
+    /// <summary>Protocol 1.1 additions the core announced; an older core announces none.</summary>
+    public bool Supports(string feature) => Features?.Contains(feature) == true;
+}
 public sealed record DisplayTool(string Name, bool IsError);
-public sealed record DisplayMessage(string Role, string Text, IReadOnlyList<DisplayTool> Tools);
+public sealed record DisplayAttachment(string Name, string MediaType);
+public sealed record DisplayMessage(string Role, string Text, IReadOnlyList<DisplayTool> Tools,
+                                    IReadOnlyList<DisplayAttachment>? Attachments = null);
 public sealed record SessionOpenResult(string SessionId, string? ConversationId, string Provider, string Model,
                                        bool Saved, IReadOnlyList<string> Notices,
                                        IReadOnlyList<DisplayMessage> Messages);

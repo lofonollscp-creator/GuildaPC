@@ -28,7 +28,21 @@ class ToolResult:
     is_error: bool = False
 
 
-Block = Text | ToolUse | ToolResult
+@dataclass(frozen=True)
+class Attachment:
+    """A file the user attached. ``media_type`` is ``text/plain`` (``data`` is UTF-8) or an image type.
+    The daemon read it from a path the UI sent; its content is untrusted (spec 10.1)."""
+
+    name: str
+    media_type: str
+    data: bytes = field(repr=False)
+
+    @property
+    def is_image(self) -> bool:
+        return self.media_type.startswith("image/")
+
+
+Block = Text | ToolUse | ToolResult | Attachment
 
 
 @dataclass

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 
 from guilda_core.policy import Approver, Decision, Policy
@@ -13,6 +13,7 @@ from guilda_core.pricing import Price, Spend
 from guilda_core.providers.base import Provider
 from guilda_core.tools.base import Tool, ToolError, ToolRegistry, validate_input
 from guilda_core.types import (
+    Attachment,
     ChatRequest,
     Completed,
     Event,
@@ -83,19 +84,19 @@ class Session:
         # Things the user should know about how the session was set up (e.g. a provider skipped).
         self.notices: list[str] = []
 
-    async def send(self, text: str) -> AsyncIterator[Event]:
+    async def send(self, text: str, attachments: Sequence[Attachment] = ()) -> AsyncIterator[Event]:
         """One user turn. If it fails or is cancelled, the history goes back to where it was, so the next
         turn never starts from a half-finished exchange (a tool call without its result)."""
         start = len(self.history)
         try:
-            async for event in self._send(text):
+            async for event in self._send(text, attachments):
                 yield event
         except BaseException:
             del self.history[start:]
             raise
 
-    async def _send(self, text: str) -> AsyncIterator[Event]:
-        self.history.append(Message("user", [Text(text)]))
+    async def _send(self, text: str, attachments: Sequence[Attachment]) -> AsyncIterator[Event]:
+        self.history.append(Message("user", [Text(text), *attachments]))
         self._use(0)  # every new message tries the preferred provider first
         for _ in range(self.max_tool_rounds + 1):
             completed: Completed | None = None

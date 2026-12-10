@@ -47,8 +47,10 @@ public sealed class CoreClient(RpcConnection connection)
     public Task CloseSessionAsync(string sessionId, CancellationToken ct = default) =>
         Connection.CallAsync("session.close", new SessionCloseParams(sessionId), ct);
 
-    public Task<SessionSendResult> SendAsync(string sessionId, string text, CancellationToken ct = default) =>
-        Connection.CallAsync<SessionSendResult>("session.send", new SessionSendParams(sessionId, text), ct);
+    public Task<SessionSendResult> SendAsync(string sessionId, string text, IReadOnlyList<string>? attachments = null,
+                                             CancellationToken ct = default) =>
+        Connection.CallAsync<SessionSendResult>("session.send", new SessionSendParams(sessionId, text,
+            attachments is { Count: > 0 } ? attachments.Select(p => new AttachmentRef(p)).ToList() : null), ct);
 
     public Task<TurnCancelResult> CancelTurnAsync(string turnId, CancellationToken ct = default) =>
         Connection.CallAsync<TurnCancelResult>("turn.cancel", new TurnCancelParams(turnId), ct);

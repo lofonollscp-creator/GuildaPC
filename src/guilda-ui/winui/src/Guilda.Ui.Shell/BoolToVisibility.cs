@@ -4,11 +4,12 @@ using Microsoft.UI.Xaml.Data;
 
 namespace Guilda.Ui.Shell;
 
-/// <summary>true → Visible, anything else → Collapsed, for {Binding} (which does not convert bool itself).</summary>
+/// <summary>true or a non-empty string → Visible, anything else → Collapsed (for {Binding}, which does not
+/// convert these itself).</summary>
 public sealed partial class BoolToVisibility : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, string language) =>
-        value is true ? Visibility.Visible : Visibility.Collapsed;
+        value is true or string { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
 
     public object ConvertBack(object value, Type targetType, object parameter, string language) =>
         value is Visibility.Visible;

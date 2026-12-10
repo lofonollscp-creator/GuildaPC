@@ -8,7 +8,7 @@ public sealed class ViewModelTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static object? Daemon(string method, JsonObject p) => method switch
+    internal static object? Daemon(string method, JsonObject p) => method switch
     {
         "session.open" when p["provider"]?.GetValue<string>() == "missing" =>
             throw new RpcException(RpcErrors.Provider, "missing: no key"),
@@ -18,12 +18,15 @@ public sealed class ViewModelTests
             model = "m", saved = true, notices = new[] { "openai skipped" },
             messages = p["conversation_id"] is null ? [] : new object[]
             {
-                new { role = "user", text = "hi", tools = Array.Empty<object>() },
+                new { role = "user", text = "hi", tools = Array.Empty<object>(),
+                      attachments = new[] { new { name = "a.txt", media_type = "text/plain" } } },
                 new { role = "assistant", text = "hello", tools = new[] { new { name = "fs_read", is_error = false } } },
             },
         },
         "session.close" => new { },
         "session.send" when p["text"]!.GetValue<string>() == "fail" => throw new RpcException(RpcErrors.Busy, "busy"),
+        "session.send" when p["text"]!.GetValue<string>() == "refused" =>
+            throw new RpcException(RpcErrors.AttachmentRefused, "C:\\x\\a.bin: only text files"),
         "session.send" => new { turn_id = "t1" },
         "turn.cancel" => throw new RpcException(RpcErrors.NotFound, "no turn"),
         "approval.respond" when p["approved"]!.GetValue<bool>() => new { },
@@ -33,7 +36,7 @@ public sealed class ViewModelTests
         _ => new { },
     };
 
-    private static T N<T>(object value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value), Protocol.Json)!;
+    internal static T N<T>(object value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value), Protocol.Json)!;
 
     private static JsonElement Input => JsonDocument.Parse("""{"path":"a.txt"}""").RootElement;
 
@@ -257,5 +260,80 @@ public sealed class CoreProcessTests
         Assert.Equal(TimeSpan.FromSeconds(1), policy.OnExit(now.AddMinutes(30))); // old crashes forgotten
         policy.Reset();
         Assert.Equal(TimeSpan.FromSeconds(1), new RestartPolicy().OnExit(now));
+    }
+
+    [Fact]
+    public async Task Attachments_are_queued_sent_once_and_kept_when_refused()
+    {
+        await using var daemon = new FakeDaemon(ViewModelTests.Daemon, out var connection);
+        var client = new CoreClient(connection);
+        var vm = new ChatViewModel(client, a => a());
+        client.Start();
+        Assert.True(await vm.OpenAsync(new SessionOpenParams()));
+
+        Assert.Equal(0, vm.AddAttachments([@"C:\x\a.txt"])); // the core did not announce the feature
+        Assert.IsType<Notice>(vm.Items[^1]);
+        vm.SupportsAttachments = true;
+        Assert.Equal(3, vm.AddAttachments([@"C:\x\a.txt", @"c:\X\A.TXT", "relative.txt", "/home/u/b.png",
+                                           @"\\server\share\c.md", "C:x"]));
+        Assert.Equal([@"C:\x\a.txt", "/home/u/b.png", @"\\server\share\c.md"], vm.PendingAttachments);
+
+        Assert.False(await vm.SendAsync("refused"));
+        Assert.Equal(3, vm.PendingAttachments.Count); // kept, so the user can remove the bad one
+        Assert.DoesNotContain(vm.Items, i => i is UserMessage);
+        Assert.Contains("only text files", Assert.IsType<Notice>(vm.Items[^1]).Text, StringComparison.Ordinal);
+
+        Assert.True(await vm.SendAsync("look"));
+        var sent = daemon.Requests.Last()["params"]!["attachments"]!.AsArray();
+        Assert.Equal([@"C:\x\a.txt", "/home/u/b.png", @"\\server\share\c.md"],
+                     sent.Select(a => a!["path"]!.GetValue<string>()));
+        Assert.Empty(vm.PendingAttachments);
+        var user = vm.Items.OfType<UserMessage>().Last();
+        Assert.Equal(["a.txt", "b.png", "c.md"], user.Attachments);
+        Assert.Equal("Attached: a.txt, b.png, c.md", user.AttachmentsText);
+
+        vm.Handle(new TurnCompleted("t1", "s1", "end_turn", "", "anthropic", "m", new TokenUsage(1, 1, 0, 0), "", "c0"));
+        Assert.True(await vm.SendAsync("no files"));
+        Assert.Null(daemon.Requests.Last()["params"]!["attachments"]);
+        Assert.Equal("", vm.Items.OfType<UserMessage>().Last().AttachmentsText);
+
+        vm.Handle(new TurnCompleted("t1", "s1", "end_turn", "", "anthropic", "m", new TokenUsage(1, 1, 0, 0), "", "c0"));
+        Assert.Equal(10, vm.AddAttachments(Enumerable.Range(0, 12).Select(i => $"/f{i}")));
+        Assert.Contains("At most 10", Assert.IsType<Notice>(vm.Items[^1]).Text, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => vm.AddAttachments(null!));
+    }
+
+    [Fact]
+    public async Task A_stored_conversation_shows_its_attachments()
+    {
+        await using var daemon = new FakeDaemon(ViewModelTests.Daemon, out var connection);
+        var client = new CoreClient(connection);
+        var vm = new ChatViewModel(client, a => a());
+        client.Start();
+        Assert.True(await vm.OpenAsync(new SessionOpenParams(ConversationId: "c0ffee")));
+        Assert.Equal(["a.txt"], vm.Items.OfType<UserMessage>().Single().Attachments);
+    }
+
+    [Theory]
+    [InlineData(@"C:\dir\file.txt", "file.txt")]
+    [InlineData("/home/u/file.txt", "file.txt")]
+    [InlineData(@"C:\dir\folder\", "folder")]
+    [InlineData("plain", "plain")]
+    public void File_names_from_either_kind_of_path(string path, string name) =>
+        Assert.Equal(name, ChatViewModel.FileName(path));
+
+    private static readonly string[] Features = ["attachments"];
+
+    [Fact]
+    public void Initialize_features()
+    {
+        var info = ViewModelTests.N<InitializeResult>(new
+        {
+            protocol = 1, core_version = "0.8.0", history = new { enabled = true, encrypted = true },
+            providers = Array.Empty<object>(), privileged = false, ui = new { frontend = "winui", hotkey = "Ctrl+Alt+Space" },
+            features = Features,
+        });
+        Assert.True(info.Supports("attachments"));
+        Assert.False(info with { Features = null } is { } old && old.Supports("attachments"));
     }
 }

@@ -23,6 +23,7 @@ public static class RpcErrors
     public const int NotFound = -32005;
     public const int NotInitialized = -32006;
     public const int UnsupportedProtocol = -32007;
+    public const int AttachmentRefused = -32008;
 }
 
 /// <summary>JSON-RPC 2.0 over a duplex stream, one JSON object per line. Requests may overlap; answers are

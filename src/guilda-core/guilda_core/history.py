@@ -9,6 +9,7 @@ JSON with mode 0600, and the store says so (``encrypted``), so the UI can show i
 
 from __future__ import annotations
 
+import base64
 import ctypes
 import json
 import os
@@ -19,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from guilda_core.types import Block, Message, Text, ToolResult, ToolUse
+from guilda_core.types import Attachment, Block, Message, Text, ToolResult, ToolUse
 
 ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 FORMAT = 1
@@ -110,6 +111,9 @@ def block_to_json(block: Block) -> dict[str, Any]:
         return {"type": "text", "text": block.text}
     if isinstance(block, ToolUse):
         return {"type": "tool_use", "id": block.id, "name": block.name, "input": block.input}
+    if isinstance(block, Attachment):
+        return {"type": "attachment", "name": block.name, "media_type": block.media_type,
+                "data": base64.b64encode(block.data).decode("ascii")}
     return {"type": "tool_result", "tool_use_id": block.tool_use_id, "content": block.content,
             "is_error": block.is_error}
 
@@ -120,6 +124,8 @@ def block_from_json(raw: dict[str, Any]) -> Block:
         return Text(str(raw["text"]))
     if kind == "tool_use":
         return ToolUse(str(raw["id"]), str(raw["name"]), dict(raw["input"]))
+    if kind == "attachment":
+        return Attachment(str(raw["name"]), str(raw["media_type"]), base64.b64decode(str(raw["data"]), validate=True))
     if kind == "tool_result":
         return ToolResult(str(raw["tool_use_id"]), str(raw["content"]), bool(raw.get("is_error", False)))
     raise ValueError(f"unknown block type {kind!r}")
@@ -149,8 +155,12 @@ def display_messages(messages: list[Message]) -> list[dict[str, Any]]:
     for m in messages:
         tools = [{"name": b.name, "is_error": results[b.id].is_error if b.id in results else False}
                  for b in m.content if isinstance(b, ToolUse)]
-        if m.text or tools:
-            shown.append({"role": m.role, "text": m.text, "tools": tools})
+        files = [{"name": b.name, "media_type": b.media_type} for b in m.content if isinstance(b, Attachment)]
+        if m.text or tools or files:
+            entry: dict[str, Any] = {"role": m.role, "text": m.text, "tools": tools}
+            if files:
+                entry["attachments"] = files
+            shown.append(entry)
     return shown
 
 

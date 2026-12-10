@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
+from guilda_core import attachments
 from guilda_core.history import HistoryStore, PlainProtector
 from guilda_core.policy import Approver, Policy
 from guilda_core.rpc import encode
@@ -24,6 +25,7 @@ from guilda_core.server import Connection, Hub
 from guilda_core.session import Session
 from guilda_core.tools.base import RiskTier, Tool, ToolRegistry
 from guilda_core.types import (
+    Attachment,
     Capabilities,
     ChatRequest,
     Completed,
@@ -64,6 +66,11 @@ class VectorProvider:
         if turn.get("hold"):
             await asyncio.Event().wait()
         blocks: list[Text | ToolUse] = []
+        if turn.get("echo_attachments"):  # repeat what the model received, so a vector can check it
+            last = request.messages[-1]
+            echo = "\n".join(attachments.as_text(b) for b in last.content if isinstance(b, Attachment))
+            blocks.append(Text(echo))
+            yield TextDelta(echo)
         for raw in turn["blocks"]:
             if "text" in raw:
                 blocks.append(Text(raw["text"]))
@@ -123,9 +130,14 @@ class QueueChannel:
         self.closed = True
 
 
+FIXTURES = Path(__file__).resolve().parents[1] / "protocol" / "conformance" / "fixtures"
+
+
 def substitute(value: Any, saved: dict[str, Any]) -> Any:
     if isinstance(value, str) and value.startswith("${") and value.endswith("}"):
         return saved[value[2:-1]]
+    if isinstance(value, str) and value.startswith("$fixture:"):
+        return str(FIXTURES / value[len("$fixture:"):])
     if isinstance(value, dict):
         return {k: substitute(v, saved) for k, v in value.items()}
     if isinstance(value, list):

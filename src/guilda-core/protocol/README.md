@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# guilda-core UI protocol, version 1
+# guilda-core UI protocol, version 1 (with the 1.1 additions)
 
 This is how a chat window talks to `guilda-core`, the assistant's core process (ADR-0003, ADR-0014).
 The machine-readable definition is [`guilda-core.schema.json`](guilda-core.schema.json) (JSON Schema
@@ -52,6 +52,22 @@ implement it.
    `conversation_id` or `all: true`.
 7. `shutdown` stops the daemon. The tray uses it when the user quits.
 
+### Version 1.1 additions
+
+Additions keep `"protocol": 1`. A core announces them in the `initialize` result's `features`; a client
+uses one only when it is listed, and a missing `features` means none.
+
+- **`attachments`** (ADR-0015). `session.send` takes `attachments: [{"path": "C:\\..."}]`, at most 10.
+  - The daemon reads each file as the user, before it answers. Text (UTF-8, or UTF-16 with a BOM) is
+    limited to 512 KiB, and PNG, JPEG, GIF or WebP images to 5 MiB. Together they may not exceed
+    20 MiB. Content decides the type, not the file name.
+  - A refused file fails the request with `-32008`, and no turn starts. `data.path` names the file and
+    `data.reason` says why.
+  - The model receives text wrapped in `<untrusted source="file" name="...">`. Images are sent as
+    images to providers that accept them, and as a label otherwise.
+  - Stored conversations keep the files, so a user turn in `messages` may list `attachments`
+    (`name` and `media_type`).
+
 Responses and notifications can interleave. A turn's notifications never arrive before the
 `session.send` response that names the turn.
 
@@ -67,6 +83,7 @@ Responses and notifications can interleave. A turn's notifications never arrive 
 | -32005 | not found: conversation, approval or undo entry |
 | -32006 | `initialize` first |
 | -32007 | unsupported protocol version |
+| -32008 | attachment refused (1.1): `data.reason` is `not_absolute`, `not_found`, `not_a_file`, `too_large`, `too_many`, `binary` or `unreadable` |
 
 ## Conformance vectors
 
@@ -75,6 +92,8 @@ Each file sets up the test and then lists the exchange:
 - `script` gives the scripted provider's model calls, one entry per call:
   - `blocks` holds `text` and `tool_use` entries, and `stop` gives the stop reason.
   - `hold: true` makes the call wait until it is cancelled.
+  - `echo_attachments: true` first answers with the attachments of the last user turn, as the model
+    received them (a model without vision).
 - The test daemon has two tools:
   - `demo_read` (T0) returns `read: <value>`.
   - `demo_change` (T1, no undo, so it is asked) returns `changed: <value>`.
@@ -91,6 +110,7 @@ Placeholders in expected messages:
 - `"$any"` matches any value.
 - `"$save:name"` matches any value and remembers it.
 - `"${name}"` is replaced by a value remembered earlier.
+- `"$fixture:name"` (in client steps) is replaced by the absolute path of `conformance/fixtures/name`.
 
 Matching rules:
 

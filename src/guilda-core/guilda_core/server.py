@@ -19,11 +19,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from guilda_core import __version__
+from guilda_core import __version__, attachments
 from guilda_core.history import HistoryStore, display_messages, new_id
 from guilda_core.policy import Approver
 from guilda_core.privsvc import PrivSvcClient, PrivSvcError
 from guilda_core.rpc import (
+    ATTACHMENT_REFUSED,
     BUSY,
     INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -47,6 +48,7 @@ from guilda_core.rpc import (
 from guilda_core.session import Session
 from guilda_core.tools.base import Tool
 from guilda_core.types import (
+    Attachment,
     Completed,
     ProviderError,
     ProviderSwitched,
@@ -93,6 +95,11 @@ class SessionState:
     save: bool = True
     turn_id: str | None = None
     turn: asyncio.Task[None] | None = None
+    reading: bool = False  # attachments of the next turn are being read
+
+    @property
+    def busy(self) -> bool:
+        return self.turn is not None or self.reading
 
 
 @dataclass
@@ -117,6 +124,22 @@ def _string(params: dict[str, Any], name: str, *, required: bool = True, limit: 
     if not isinstance(value, str) or not value or len(value) > limit:
         raise RpcError(INVALID_PARAMS, f"'{name}' must be a non-empty string of at most {limit} characters")
     return value
+
+
+FEATURES = ("attachments",)  # protocol 1.1 additions, announced by initialize
+
+
+def _attachment_paths(params: dict[str, Any]) -> list[str]:
+    raw = params.get("attachments", [])
+    if not isinstance(raw, list) or len(raw) > attachments.MAX_FILES:
+        raise RpcError(INVALID_PARAMS, f"'attachments' must be a list of at most {attachments.MAX_FILES} items")
+    paths: list[str] = []
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != {"path"}:
+            raise RpcError(INVALID_PARAMS, "each attachment must be an object with only a 'path'")
+        path = _string(item, "path", limit=attachments.MAX_PATH_CHARS)
+        paths.append(str(path))
+    return paths
 
 
 def _bool(params: dict[str, Any], name: str, default: bool) -> bool:
@@ -254,6 +277,7 @@ class Connection:
         return {
             "protocol": PROTOCOL_VERSION,
             "core_version": __version__,
+            "features": list(FEATURES),
             "history": {"enabled": self.hub.history_enabled and history is not None,
                         "encrypted": bool(history and history.encrypted)},
             **self.hub.describe(),
@@ -309,16 +333,26 @@ class Connection:
         return {}
 
     async def session_send(self, params: dict[str, Any]) -> Deferred:
-        _only(params, "session_id", "text")
+        _only(params, "session_id", "text", "attachments")
         text = _string(params, "text", limit=MAX_TEXT_CHARS)  # params first, then whether the session exists
+        paths = _attachment_paths(params)
         state = self._state(params)
-        if state.turn is not None:
+        if state.busy:
             raise RpcError(BUSY, "this session is still answering; wait for turn.completed or cancel it")
+        state.reading = True
+        try:
+            files = await asyncio.to_thread(attachments.load, paths) if paths else []
+        except attachments.AttachmentError as exc:
+            raise RpcError(ATTACHMENT_REFUSED, str(exc), data={"path": exc.path, "reason": exc.reason}) from None
+        finally:
+            state.reading = False
+        if self.sessions.get(state.id) is not state:  # closed while the files were read
+            raise RpcError(UNKNOWN_SESSION, f"session '{state.id}' was closed")
         turn_id = _short_id()
         state.turn_id = turn_id
 
         def start() -> None:
-            state.turn = asyncio.create_task(self._turn(state, turn_id, str(text)))
+            state.turn = asyncio.create_task(self._turn(state, turn_id, str(text), files))
 
         return Deferred({"turn_id": turn_id}, start)
 
@@ -450,14 +484,14 @@ class Connection:
                 await self.notify("approval.closed", {"approval_id": approval_id, "outcome": outcome})
         return approve
 
-    async def _turn(self, state: SessionState, turn_id: str, text: str) -> None:
+    async def _turn(self, state: SessionState, turn_id: str, text: str, files: list[Attachment]) -> None:
         session = state.session
         assert session is not None
         before = Usage(**vars(session.usage))
         last: Completed | None = None
         base = {"turn_id": turn_id, "session_id": state.id}
         try:
-            async for event in session.send(text):
+            async for event in session.send(text, files):
                 if isinstance(event, TextDelta):
                     await self.notify("turn.text", {**base, "text": event.text})
                 elif isinstance(event, ProviderSwitched):

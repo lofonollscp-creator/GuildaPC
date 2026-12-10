@@ -13,6 +13,7 @@ from guilda_core.config import ProviderConfig
 from guilda_core.providers.base import estimate_tokens, parse_arguments
 from guilda_core.providers.openai_compatible import to_chat_messages, to_chat_tools
 from guilda_core.types import (
+    Block,
     Capabilities,
     ChatRequest,
     Completed,
@@ -23,7 +24,6 @@ from guilda_core.types import (
     StopReason,
     Text,
     TextDelta,
-    ToolResult,
     ToolUse,
     Usage,
 )
@@ -89,7 +89,7 @@ class MistralProvider:
         except SDKError as exc:
             raise ProviderError(self.name, str(exc), status=getattr(exc, "status_code", None)) from exc
 
-        blocks: list[Text | ToolUse | ToolResult] = [Text("".join(text))] if text else []
+        blocks: list[Block] = [Text("".join(text))] if text else []
         for index in sorted(calls):
             slot = calls[index]
             blocks.append(ToolUse(slot["id"] or f"call_{index}", slot["name"], parse_arguments(slot["arguments"])))

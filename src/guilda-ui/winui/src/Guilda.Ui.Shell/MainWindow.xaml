@@ -7,14 +7,19 @@
     xmlns:local="using:Guilda.Ui.Shell"
     Title="GuildaOS">
 
-    <Grid x:Name="Root" Padding="12" RowSpacing="8">
+    <Grid x:Name="Root" Padding="12" RowSpacing="8" AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop">
         <Grid.Resources>
             <local:BoolToVisibility x:Key="Visible" />
             <DataTemplate x:Key="UserTemplate">
                 <Border HorizontalAlignment="Right" MaxWidth="440" Padding="10,6" CornerRadius="8"
                         Background="{ThemeResource AccentFillColorDefaultBrush}">
-                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    <StackPanel>
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                        <TextBlock Text="{Binding AttachmentsText}" TextWrapping="Wrap" FontSize="12" Opacity="0.85"
+                                   Visibility="{Binding AttachmentsText, Converter={StaticResource Visible}}"
+                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    </StackPanel>
                 </Border>
             </DataTemplate>
             <DataTemplate x:Key="AssistantTemplate">
@@ -73,6 +78,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Grid ColumnSpacing="8">
@@ -120,17 +126,25 @@
             </ListView.ItemContainerStyle>
         </ListView>
 
-        <Grid Grid.Row="2" ColumnSpacing="8">
+        <StackPanel x:Name="PendingPanel" Grid.Row="2" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+            <TextBlock x:Name="PendingText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="480" />
+            <HyperlinkButton Content="Remove files" Click="RemoveFiles_Click" />
+        </StackPanel>
+
+        <Grid Grid.Row="3" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Input" PlaceholderText="Ask GuildaOS… (Enter sends, Shift+Enter for a new line)"
+            <Button x:Name="AttachButton" Content="Attach" VerticalAlignment="Bottom" Click="Attach_Click"
+                    ToolTipService.ToolTip="Attach files (or drop them on the window)" />
+            <TextBox x:Name="Input" Grid.Column="1" PlaceholderText="Ask GuildaOS… (Enter sends, Shift+Enter for a new line)"
                      AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" PreviewKeyDown="Input_PreviewKeyDown" />
-            <Button x:Name="SendButton" Grid.Column="1" Content="Send" VerticalAlignment="Bottom" Click="Send_Click" />
+            <Button x:Name="SendButton" Grid.Column="2" Content="Send" VerticalAlignment="Bottom" Click="Send_Click" />
         </Grid>
 
-        <TextBlock x:Name="StatusText" Grid.Row="3" Opacity="0.7" TextTrimming="CharacterEllipsis"
+        <TextBlock x:Name="StatusText" Grid.Row="4" Opacity="0.7" TextTrimming="CharacterEllipsis"
                    Text="{Binding Status}" />
     </Grid>
 </Window>

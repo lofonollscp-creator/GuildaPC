@@ -78,10 +78,15 @@ public sealed partial class MainWindow : Window
         {
             ViewModel.Items.CollectionChanged -= OnItemsChanged;
             ViewModel.PropertyChanged -= OnViewModelChanged;
+            ViewModel.PendingAttachments.CollectionChanged -= OnPendingChanged;
         }
         ViewModel = viewModel;
         viewModel.Items.CollectionChanged += OnItemsChanged;
         viewModel.PropertyChanged += OnViewModelChanged;
+        viewModel.PendingAttachments.CollectionChanged += OnPendingChanged;
+        viewModel.SupportsAttachments = info.Supports("attachments");
+        AttachButton.IsEnabled = viewModel.SupportsAttachments;
+        OnPendingChanged(null, null);
         _filling = true;
         ProviderBox.Items.Clear();
         foreach (var provider in info.Providers.Where(p => p.Model is not null))
@@ -108,6 +113,68 @@ public sealed partial class MainWindow : Window
         if (ViewModel is { Items.Count: > 0 } vm)
         {
             ItemsList.ScrollIntoView(vm.Items[^1]);
+        }
+    }
+
+    private void OnPendingChanged(object? sender, NotifyCollectionChangedEventArgs? e)
+    {
+        var files = ViewModel?.PendingAttachments ?? [];
+        PendingPanel.Visibility = files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PendingText.Text = "To send: " + string.Join(", ", files.Select(ChatViewModel.FileName));
+    }
+
+    /// <summary>Files go to the next message; a folder is named in the text instead (the assistant can look
+    /// inside it with its own tools).</summary>
+    public void AddPaths(IEnumerable<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var files = new List<string>();
+        foreach (var path in paths)
+        {
+            if (Directory.Exists(path))
+            {
+                Input.Text = (Input.Text.TrimEnd() + Environment.NewLine + "Folder: " + path).TrimStart();
+            }
+            else
+            {
+                files.Add(path);
+            }
+        }
+        if (files.Count > 0)
+        {
+            ViewModel?.AddAttachments(files);
+        }
+    }
+
+    private async void Attach_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker();
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+        picker.FileTypeFilter.Add("*");
+        var picked = await picker.PickMultipleFilesAsync();
+        if (picked is { Count: > 0 })
+        {
+            AddPaths(picked.Select(f => f.Path));
+        }
+    }
+
+    private void RemoveFiles_Click(object sender, RoutedEventArgs e) => ViewModel?.PendingAttachments.Clear();
+
+    private void Root_DragOver(object sender, DragEventArgs e)
+    {
+        if (ViewModel?.SupportsAttachments == true
+            && e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+        {
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        }
+    }
+
+    private async void Root_Drop(object sender, DragEventArgs e)
+    {
+        if (e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            AddPaths(items.Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)));
         }
     }
 

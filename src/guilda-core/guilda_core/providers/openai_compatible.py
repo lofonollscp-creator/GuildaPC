@@ -9,9 +9,12 @@ from typing import Any
 
 import openai
 
+from guilda_core import attachments
 from guilda_core.config import ProviderConfig
 from guilda_core.providers.base import estimate_tokens, parse_arguments
 from guilda_core.types import (
+    Attachment,
+    Block,
     Capabilities,
     ChatRequest,
     Completed,
@@ -49,7 +52,9 @@ def to_chat_messages(system: str, messages: list[Message]) -> list[dict[str, Any
                 ]
             out.append(entry)
             continue
-        text = m.text
+        # Attachments go as text; images only as a label: vision differs per model behind this API.
+        text = "\n\n".join([m.text] * bool(m.text) + [attachments.as_text(b) for b in m.content
+                                                     if isinstance(b, Attachment)])
         if text:
             out.append({"role": "user", "content": text})
         for b in m.content:
@@ -118,7 +123,7 @@ class OpenAICompatibleProvider:
         except openai.APIConnectionError as exc:
             raise ProviderError(self.name, f"connection failed: {exc}") from exc
 
-        blocks: list[Text | ToolUse | ToolResult] = [Text("".join(text))] if text else []
+        blocks: list[Block] = [Text("".join(text))] if text else []
         for index in sorted(calls):
             slot = calls[index]
             blocks.append(ToolUse(slot["id"] or f"call_{index}", slot["name"], parse_arguments(slot["arguments"])))

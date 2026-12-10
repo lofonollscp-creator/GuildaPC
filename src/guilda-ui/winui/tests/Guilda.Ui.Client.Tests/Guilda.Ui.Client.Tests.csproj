@@ -17,6 +17,7 @@
   <ItemGroup>
     <!-- The protocol's conformance vectors, shared with the daemon's tests. -->
     <None Include="..\..\..\..\guilda-core\protocol\conformance\*.json" Link="conformance\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\guilda-core\protocol\conformance\fixtures\*" Link="conformance\fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

@@ -249,6 +249,8 @@ public sealed class ConformanceTests
     {
         JsonValue v when v.TryGetValue<string>(out var s) && s.StartsWith("${", StringComparison.Ordinal) =>
             saved[s[2..^1]]?.DeepClone(),
+        JsonValue v when v.TryGetValue<string>(out var s) && s.StartsWith("$fixture:", StringComparison.Ordinal) =>
+            JsonValue.Create(Path.Combine(AppContext.BaseDirectory, "conformance", "fixtures", s["$fixture:".Length..])),
         JsonObject o => new JsonObject(o.Select(p => KeyValuePair.Create(p.Key, Substitute(p.Value, saved)))),
         JsonArray a => new JsonArray(a.Select(x => Substitute(x, saved)).ToArray()),
         _ => node?.DeepClone(),

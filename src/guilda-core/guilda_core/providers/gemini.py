@@ -17,9 +17,12 @@ from typing import Any
 from google import genai
 from google.genai import errors, types
 
+from guilda_core import attachments
 from guilda_core.config import ProviderConfig
 from guilda_core.providers.base import estimate_tokens
 from guilda_core.types import (
+    Attachment,
+    Block,
     Capabilities,
     ChatRequest,
     Completed,
@@ -77,6 +80,10 @@ def to_contents(messages: list[Message]) -> list[types.Content]:
         for block in message.content:
             if isinstance(block, Text):
                 parts.append(types.Part(text=block.text))
+            elif isinstance(block, Attachment):
+                parts.append(types.Part(text=attachments.as_text(block, images=True)))
+                if block.is_image:
+                    parts.append(types.Part(inline_data=types.Blob(mime_type=block.media_type, data=block.data)))
             elif isinstance(block, ToolResult):
                 name = native_calls.get(block.tool_use_id)
                 if name is None:
@@ -156,7 +163,7 @@ class GeminiProvider:
         except errors.APIError as exc:
             raise _error(exc) from exc
 
-        blocks: list[Text | ToolUse | ToolResult] = [Text("".join(text))] if text else []
+        blocks: list[Block] = [Text("".join(text))] if text else []
         blocks.extend(calls)
         stop = _STOP.get(finish or "", "other")
         if calls and stop == "end_turn":

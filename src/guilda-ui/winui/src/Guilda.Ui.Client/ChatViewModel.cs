@@ -29,9 +29,15 @@ public abstract class Observable : INotifyPropertyChanged
 
 public abstract class ChatItem : Observable;
 
-public sealed class UserMessage(string text) : ChatItem
+public sealed class UserMessage(string text, IReadOnlyList<string>? attachments = null) : ChatItem
 {
     public string Text { get; } = text;
+
+    /// <summary>The names of the attached files, in order.</summary>
+    public IReadOnlyList<string> Attachments { get; } = attachments ?? [];
+
+    /// <summary>One line for the chat, empty without attachments.</summary>
+    public string AttachmentsText => Attachments.Count == 0 ? "" : "Attached: " + string.Join(", ", Attachments);
 }
 
 public sealed class AssistantMessage : ChatItem
@@ -139,6 +145,54 @@ public sealed class ChatViewModel : Observable
 
     public ObservableCollection<ChatItem> Items { get; } = [];
 
+    /// <summary>The most files one message can carry (the daemon refuses more).</summary>
+    public const int MaxAttachments = 10;
+
+    /// <summary>Absolute paths to send with the next message (protocol 1.1, feature "attachments").</summary>
+    public ObservableCollection<string> PendingAttachments { get; } = [];
+
+    /// <summary>Whether the connected core accepts attachments; set from its initialize result.</summary>
+    public bool SupportsAttachments { get; set; }
+
+    /// <summary>Queue files for the next message: absolute paths only, no duplicates, at most
+    /// <see cref="MaxAttachments"/>. Returns how many were added.</summary>
+    public int AddAttachments(IEnumerable<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (!SupportsAttachments)
+        {
+            Items.Add(new Notice("This version of guilda-core cannot receive files.", true));
+            return 0;
+        }
+        var added = 0;
+        foreach (var path in paths)
+        {
+            if (PendingAttachments.Count >= MaxAttachments)
+            {
+                Items.Add(new Notice($"At most {MaxAttachments} files per message.", true));
+                break;
+            }
+            if (IsAbsolute(path) && !PendingAttachments.Contains(path, StringComparer.OrdinalIgnoreCase))
+            {
+                PendingAttachments.Add(path);
+                added++;
+            }
+        }
+        return added;
+    }
+
+    /// <summary>The file name of a Windows or POSIX path, whatever OS this runs on.</summary>
+    public static string FileName(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var trimmed = path.TrimEnd('\\', '/');
+        return trimmed[(trimmed.LastIndexOfAny(['\\', '/']) + 1)..];
+    }
+
+    private static bool IsAbsolute(string path) =>
+        path.StartsWith('/') || path.StartsWith(@"\\", StringComparison.Ordinal)
+        || (path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/');
+
     /// <summary>Raised when a change needs approval, so the shell can show a toast if the window is hidden.</summary>
     public event Action<ApprovalPrompt>? ApprovalRequested;
 
@@ -174,7 +228,7 @@ public sealed class ChatViewModel : Observable
             {
                 if (message.Role == "user")
                 {
-                    Items.Add(new UserMessage(message.Text));
+                    Items.Add(new UserMessage(message.Text, message.Attachments?.Select(a => a.Name).ToList()));
                 }
                 else
                 {
@@ -216,17 +270,21 @@ public sealed class ChatViewModel : Observable
         {
             return false;
         }
-        Items.Add(new UserMessage(text));
+        var files = PendingAttachments.ToList();
+        var message = new UserMessage(text, files.Select(FileName).ToList());
+        Items.Add(message);
         _answer = null;
         IsBusy = true;
         Status = "thinking…";
         try
         {
-            _turnId = (await _client.SendAsync(SessionId, text).ConfigureAwait(true)).TurnId;
+            _turnId = (await _client.SendAsync(SessionId, text, files).ConfigureAwait(true)).TurnId;
+            PendingAttachments.Clear();
             return true;
         }
         catch (Exception exc) when (exc is RpcException or IOException)
         {
+            Items.Remove(message); // nothing was sent: the text and the files stay where the user can fix them
             Items.Add(new Notice(exc.Message, true));
             IsBusy = false;
             Status = "";

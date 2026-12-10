@@ -3,13 +3,17 @@
 
 from __future__ import annotations
 
+import base64
 from collections.abc import AsyncIterator
 from typing import Any
 
 import anthropic
 
+from guilda_core import attachments
 from guilda_core.config import ProviderConfig
 from guilda_core.types import (
+    Attachment,
+    Block,
     Capabilities,
     ChatRequest,
     Completed,
@@ -20,7 +24,6 @@ from guilda_core.types import (
     StopReason,
     Text,
     TextDelta,
-    ToolResult,
     ToolUse,
     Usage,
 )
@@ -51,6 +54,11 @@ def to_api_messages(messages: list[Message]) -> list[dict[str, Any]]:
                     blocks.append({"type": "text", "text": b.text})
             elif isinstance(b, ToolUse):
                 blocks.append({"type": "tool_use", "id": b.id, "name": b.name, "input": b.input})
+            elif isinstance(b, Attachment):
+                blocks.append({"type": "text", "text": attachments.as_text(b, images=True)})
+                if b.is_image:
+                    blocks.append({"type": "image", "source": {"type": "base64", "media_type": b.media_type,
+                                                               "data": base64.b64encode(b.data).decode("ascii")}})
             else:
                 blocks.append({"type": "tool_result", "tool_use_id": b.tool_use_id, "content": b.content,
                                "is_error": b.is_error})
@@ -107,7 +115,7 @@ class AnthropicProvider:
         except ValueError as exc:  # tool-input JSON the SDK could not parse at all
             raise ProviderError(self.name, f"unparseable streamed tool input: {exc}") from exc
 
-        blocks: list[Text | ToolUse | ToolResult] = []
+        blocks: list[Block] = []
         for block in final.content:
             if block.type == "text":
                 blocks.append(Text(block.text))

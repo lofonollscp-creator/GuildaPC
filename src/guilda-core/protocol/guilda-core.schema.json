@@ -10,7 +10,8 @@
   "x-errors": {
     "-32700": "parse error", "-32600": "invalid request", "-32601": "method not found", "-32602": "invalid params", "-32603": "internal error",
     "-32001": "unknown session", "-32002": "busy", "-32003": "provider error", "-32004": "GuildaPrivSvc error (data.code has the service's code)",
-    "-32005": "not found", "-32006": "not initialized", "-32007": "unsupported protocol (data.supported lists the versions)"
+    "-32005": "not found", "-32006": "not initialized", "-32007": "unsupported protocol (data.supported lists the versions)",
+    "-32008": "attachment refused (protocol 1.1; data.path and data.reason: not_absolute, not_found, not_a_file, too_large, too_many, binary, unreadable)"
   },
   "$defs": {
     "id": {"type": ["string", "integer"]},
@@ -53,6 +54,8 @@
         "providers": {"type": "array", "items": {"type": "object", "required": ["name", "model", "default"],
           "properties": {"name": {"type": "string"}, "model": {"type": ["string", "null"]}, "default": {"type": "boolean"}}}},
         "privileged": {"type": "boolean", "description": "GuildaPrivSvc answered: system tools (T2) are available"},
+        "features": {"type": "array", "items": {"type": "string"},
+          "description": "protocol 1.1: optional additions this core supports, e.g. attachments. Absent means none."},
         "ui": {"type": "object", "required": ["frontend", "hotkey"],
           "properties": {"frontend": {"enum": ["winui", "tauri"]}, "hotkey": {"type": "string"}}}
       }
@@ -83,14 +86,20 @@
       "properties": {
         "role": {"enum": ["user", "assistant"]}, "text": {"type": "string"},
         "tools": {"type": "array", "items": {"type": "object", "required": ["name", "is_error"], "additionalProperties": false,
-          "properties": {"name": {"type": "string"}, "is_error": {"type": "boolean"}}}}
+          "properties": {"name": {"type": "string"}, "is_error": {"type": "boolean"}}}},
+        "attachments": {"type": "array", "description": "protocol 1.1: files attached to a user turn",
+          "items": {"type": "object", "required": ["name", "media_type"], "additionalProperties": false,
+            "properties": {"name": {"type": "string"}, "media_type": {"type": "string"}}}}
       }
     },
     "session.close.params": {"type": "object", "required": ["session_id"], "additionalProperties": false, "properties": {"session_id": {"type": "string"}}},
     "session.close.result": {"$ref": "#/$defs/empty"},
     "session.send.params": {
       "type": "object", "required": ["session_id", "text"], "additionalProperties": false,
-      "properties": {"session_id": {"type": "string"}, "text": {"type": "string", "minLength": 1, "maxLength": 100000}}
+      "properties": {"session_id": {"type": "string"}, "text": {"type": "string", "minLength": 1, "maxLength": 100000},
+        "attachments": {"type": "array", "maxItems": 10, "description": "protocol 1.1 (feature attachments): absolute paths the daemon reads as the user",
+          "items": {"type": "object", "required": ["path"], "additionalProperties": false,
+            "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 32767}}}}}
     },
     "session.send.result": {"type": "object", "required": ["turn_id"], "properties": {"turn_id": {"$ref": "#/$defs/short_id"}}},
     "turn.cancel.params": {"type": "object", "required": ["turn_id"], "additionalProperties": false, "properties": {"turn_id": {"type": "string"}}},
