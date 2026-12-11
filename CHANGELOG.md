@@ -6,8 +6,21 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-11
+
+Second release candidate. The rc.1 tag did not produce a release: the WinUI shell failed to publish.
+
 ### Added
 
+- **Profile chosen at the first sign-in.** The final ISO no longer applies `full` to every PC: a menu at
+  the desktop checks the hardware, suggests a profile and applies the one chosen (`New-GuildaFinalIso.ps1
+  -Profile ask`, the default; a fixed `-Profile` still works). New `lite` (base + essentials) and
+  `standard` (lite + web + office) profiles for PCs with 8 GB ([ADR-0021](docs/decisions/0021-release-in-iso.md)
+  amendment, [compatibility](docs/user/en/compatibility.md)).
+- `provisioning/hardware/Test-GuildaHardware.ps1`: a read-only check of a PC against Windows 11 and the
+  GuildaOS minimum (8 GB, 4 cores, 128 GB). It reports the TPM, Secure Boot and its 2023 certificate,
+  virtualization, Intel VMD/RST disk controllers, Wi-Fi-only PCs, a Home firmware licence and BitLocker,
+  and suggests a profile and the memory of a test VM.
 - The builder can put a GuildaOS release in the ISO (`-ReleaseBundlePath`, `-PythonInstallerPath`,
   `-BundleComponent`). It checks the release, then installs Python and GuildaOS at the first sign-in,
   before the profile ([ADR-0021](docs/decisions/0021-release-in-iso.md),
@@ -18,6 +31,12 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
   amendment).
 - `New-GuildaTestVM -NestedVirtualization`, so the dev and full profiles' Hyper-V and WSL2 work in the
   test VM.
+
+### Fixed
+
+- The WinUI shell publishes again for the release (CsWinRT1032 on the tray menu, CA2027 on the daemon
+  stop). CI now runs the release build on every push, unsigned, so a tag does not meet these first.
+- The guides gave the test VM 16 GB, which a 16 GB PC cannot host: the VM now gets half the host's memory.
 
 ### Security
 
@@ -80,5 +99,6 @@ image or binary. Test it in a VM first.
   script remains.
 - **Most features still wait for their VM checks.** See `docs/verification/`.
 
-[Unreleased]: https://github.com/lofonollscp-creator/GuildaPC/compare/v1.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/lofonollscp-creator/GuildaPC/compare/v1.0.0-rc.2...HEAD
+[1.0.0-rc.2]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.1

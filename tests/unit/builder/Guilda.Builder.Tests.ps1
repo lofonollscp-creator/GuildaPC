@@ -243,6 +243,13 @@ Describe 'first-logon commands and the protected lists' {
         $c[1] | Should -Not -BeLike '*ExecutionPolicy*'
     }
     It 'rejects unsafe profile names' { { Get-GuildaFirstLogonCommand -ProfileName 'base & calc' } | Should -Throw }
+    It 'with -ProfileName ask, checks the hardware and registers the profile menu instead of applying a profile' {
+        $c = @(Get-GuildaFirstLogonCommand -ProfileName ask -BundleComponent Runtime -PythonInstaller 'python-3.14.2-amd64.exe' -Member guilda)
+        $c | Should -HaveCount 4
+        $c[3] | Should -BeLike '*pwsh.exe*-File "%ProgramData%\GuildaOS\layer\provisioning\Select-GuildaProfile.ps1" -Register*firstlogon.log*'
+        $c[3] | Should -Not -BeLike '*Invoke-GuildaProvision*'
+        Test-Path (Join-Path $RepoRoot 'provisioning/Select-GuildaProfile.ps1') | Should -BeTrue
+    }
     It 'protects <_>' -ForEach @('Microsoft.WindowsStore', 'Microsoft.DesktopAppInstaller', 'Microsoft.SecHealthUI', 'Microsoft.VCLibs.140.00', 'Microsoft.WindowsAppRuntime.1.6', 'Microsoft.Windows.ShellExperienceHost') {
         Test-GuildaProtectedAppx -Name $_ | Should -BeTrue
     }
@@ -525,7 +532,9 @@ Describe 'Final ISO in one command (New-GuildaFinalIso.ps1 helpers)' {
         $vm.DiskMode | Should -Be 'WipeDisk0'
         $vm.ConfirmWipeDisk0 | Should -BeTrue
         $vm.NoBootPrompt | Should -BeTrue
-        $vm.FirstLogonProfile | Should -Be 'full'
+        $vm.FirstLogonProfile | Should -Be 'ask'
+        (Get-GuildaFinalIsoParameter -Target VM @common -ProfileName standard).FirstLogonProfile | Should -Be 'standard'
+        { Get-GuildaFinalIsoParameter -Target VM @common -ProfileName pentest } | Should -Throw
         $vm.BundleComponent | Should -Be @('Runtime', 'PrivSvc', 'Shell', 'Terminal', 'Chat', 'ClaudeCode')
         $vm.BuildId | Should -Match '^final-vm-\d{8}-\d{4}$'
         $pc = Get-GuildaFinalIsoParameter -Target PC @common
@@ -542,6 +551,10 @@ Describe 'Final ISO in one command (New-GuildaFinalIso.ps1 helpers)' {
     It 'the script parses and its defaults are valid' {
         $cmd = Get-Command (Join-Path $RepoRoot 'builder/New-GuildaFinalIso.ps1')
         $cmd.Parameters.Keys | Should -Contain 'RunId'
+        $cmd.Parameters['ProfileName'].Aliases | Should -Contain 'Profile'
+        foreach ($p in $cmd.Parameters['ProfileName'].Attributes.Where({ $_ -is [ValidateSet] }).ValidValues) {
+            if ($p -ne 'ask') { Test-Path (Join-Path $RepoRoot "provisioning/profiles/$p.psd1") | Should -BeTrue -Because $p }
+        }
         $null = Get-GuildaFinalIsoDownload -PowerShellVersion '7.6.11' -PythonVersion '3.14.11'
     }
 }

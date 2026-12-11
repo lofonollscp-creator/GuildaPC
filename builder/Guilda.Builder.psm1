@@ -429,6 +429,8 @@ function Get-GuildaFirstLogonCommand {
         FirstLogonCommands run once, in order and synchronously, elevated, at the first sign-in of an
         administrator. They are used instead of SetupComplete.cmd, which Windows skips when an OEM product
         key is used (physical PCs with a firmware key). Output goes to %ProgramData%\GuildaOS\logs.
+        -ProfileName ask does not apply a profile: Select-GuildaProfile.ps1 -Register checks the hardware
+        and opens a menu at the desktop, where the person chooses the profile (ADR-0021 amendment).
         GuildaOS is installed before the profile: it needs no network, so a profile that fails for lack of
         network (winget) does not leave the PC without GuildaOS.
     #>
@@ -460,7 +462,11 @@ function Get-GuildaFirstLogonCommand {
         $commands.Add("cmd.exe /c `"$pwsh -Command `"& '$setup\bundle\Install-GuildaOS.ps1' -Component $components -Member '$Member'; exit [int](-not `$?)`" >> `"$logs\guildaos-install.log`" 2>&1`"")
     }
     if ($ProfileName) {
-        $commands.Add("cmd.exe /c `"$pwsh -File `"%ProgramData%\GuildaOS\layer\provisioning\Invoke-GuildaProvision.ps1`" -Profile $ProfileName -NoRestorePoint >> `"$logs\firstlogon.log`" 2>&1`"")
+        $commands.Add($(if ($ProfileName -eq 'ask') {
+                    "cmd.exe /c `"$pwsh -File `"%ProgramData%\GuildaOS\layer\provisioning\Select-GuildaProfile.ps1`" -Register >> `"$logs\firstlogon.log`" 2>&1`""
+                } else {
+                    "cmd.exe /c `"$pwsh -File `"%ProgramData%\GuildaOS\layer\provisioning\Invoke-GuildaProvision.ps1`" -Profile $ProfileName -NoRestorePoint >> `"$logs\firstlogon.log`" 2>&1`""
+                }))
     }
     foreach ($c in $commands) { if ($c.Length -gt 1024) { throw "A first-logon command is longer than 1024 characters: $c" } }
     @($commands)
@@ -499,8 +505,8 @@ function Get-GuildaFinalIsoDownload {
 
 function Get-GuildaFinalIsoParameter {
     <#
-    The New-GuildaIso.ps1 parameters for the final ISO (ADR-0021): the full profile, every bundle
-    component, and, for a VM, the disk-wiping unattended mode. A PC keeps the interactive disk choice
+    The New-GuildaIso.ps1 parameters for the final ISO (ADR-0021): the profile (by default 'ask': a menu at
+    the first sign-in), every bundle component, and, for a VM, the disk-wiping unattended mode. A PC keeps the interactive disk choice
     and the "press any key" prompt.
     #>
     [CmdletBinding()]
@@ -514,13 +520,14 @@ function Get-GuildaFinalIsoParameter {
         [Parameter(Mandatory)][string]$PowerShellMsiPath,
         [Parameter(Mandatory)][string]$ReleaseBundlePath,
         [Parameter(Mandatory)][string]$PythonInstallerPath,
+        [ValidateSet('ask', 'base', 'lite', 'standard', 'full')][string]$ProfileName = 'ask',
         [string]$UILanguage = 'es-ES',
         [string]$BuildId = "final-$($Target.ToLowerInvariant())-$(Get-Date -Format 'yyyyMMdd-HHmm')"
     )
     $p = @{
         IsoPath = $IsoPath; ExpectedSha256 = $ExpectedSha256; ImageName = $ImageName; UnattendUserName = $UnattendUserName
         PowerShellMsiPath = $PowerShellMsiPath; ReleaseBundlePath = $ReleaseBundlePath; PythonInstallerPath = $PythonInstallerPath
-        FirstLogonProfile = 'full'; BundleComponent = @('Runtime', 'PrivSvc', 'Shell', 'Terminal', 'Chat', 'ClaudeCode')
+        FirstLogonProfile = $ProfileName; BundleComponent = @('Runtime', 'PrivSvc', 'Shell', 'Terminal', 'Chat', 'ClaudeCode')
         UILanguage = $UILanguage; BuildId = $BuildId
     }
     if ($Target -eq 'VM') { $p.DiskMode = 'WipeDisk0'; $p.ConfirmWipeDisk0 = $true; $p.NoBootPrompt = $true }

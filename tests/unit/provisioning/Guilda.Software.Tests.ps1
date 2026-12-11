@@ -71,7 +71,7 @@ AfterAll {
 }
 
 Describe 'software profile definitions' {
-    It '<_> loads and validates' -ForEach @('essentials', 'web', 'office', 'dev', 'full') {
+    It '<_> loads and validates' -ForEach @('essentials', 'web', 'office', 'dev', 'full', 'lite', 'standard') {
         $p = Get-GuildaProfile -Name $_ -ProfilesRoot $ProfilesRoot
         @($p.Settings).Count | Should -BeGreaterThan 0
     }
@@ -80,6 +80,14 @@ Describe 'software profile definitions' {
         $ids = @($p.Settings.Id)
         foreach ($id in 'privacy.diagnostic-data', 'essentials.git', 'web.brave', 'office.m365-apps', 'dev.vscode') { $ids | Should -Contain $id }
         @($p.Settings | Group-Object { if ($_.Type -eq 'WinGetPackage') { $_.PackageId } else { $_.Id } } | Where-Object Count -GT 1) | Should -HaveCount 0
+    }
+    It 'lite and standard include base, and standard leaves out the development tools' {
+        $lite = @((Get-GuildaProfile -Name lite -ProfilesRoot $ProfilesRoot).Settings.Id)
+        $std = @((Get-GuildaProfile -Name standard -ProfilesRoot $ProfilesRoot).Settings.Id)
+        foreach ($id in 'privacy.diagnostic-data', 'essentials.git') { $lite | Should -Contain $id; $std | Should -Contain $id }
+        $lite | Should -Not -Contain 'web.brave'
+        foreach ($id in 'web.brave', 'office.m365-apps') { $std | Should -Contain $id }
+        @($std | Where-Object { $_ -like 'dev.*' }) | Should -HaveCount 0
     }
     It 'contains what the owner asked for in W2' {
         $p = Get-GuildaProfile -Name full -ProfilesRoot $ProfilesRoot

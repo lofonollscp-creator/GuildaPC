@@ -236,7 +236,8 @@ internal sealed class DaemonHost : IAsyncDisposable
         await _stop.CancelAsync().ConfigureAwait(false);
         if (_loop is not null)
         {
-            await Task.WhenAny(_loop, Task.Delay(TimeSpan.FromSeconds(3))).ConfigureAwait(false);
+            // Wait up to 3 s for the loop, ignoring how it ends; no timer is left running (CA2027).
+            await _loop.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         if (_process is { HasExited: false } process)
         {

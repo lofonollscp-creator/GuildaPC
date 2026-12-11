@@ -2,7 +2,8 @@
 <#
 .SYNOPSIS
     Builds the final GuildaOS ISO in one command (ADR-0021): it gets and checks everything, then runs
-    New-GuildaIso.ps1 with the full profile and every GuildaOS component.
+    New-GuildaIso.ps1 with every GuildaOS component. At the first sign-in a menu asks which profile to
+    apply, suggesting one from the PC's hardware (-Profile ask, the default); -Profile fixes it instead.
 .DESCRIPTION
     You supply only your official Windows 11 ISO and the SHA-256 that Microsoft's download page shows.
     This script, from a checkout of the release's tag, in an elevated PowerShell 7:
@@ -33,6 +34,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('VM', 'PC')][string]$Target,
     [ValidatePattern('^[A-Za-z0-9 ()-]{3,64}$')][string]$ImageName = 'Windows 11 Pro',
     [ValidateSet('es-ES', 'ca-ES', 'en-US')][string]$UILanguage = 'es-ES',
+    # ask: a menu at the first sign-in (suggests one from the hardware); or a fixed profile.
+    [Alias('Profile')][ValidateSet('ask', 'base', 'lite', 'standard', 'full')][string]$ProfileName = 'ask',
     # The GitHub repository (owner/repo) of the release; default: the 'origin' remote of this checkout.
     [ValidatePattern('^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$')][string]$Repository,
     # Take the bundle from this release workflow run's artifact instead of the release vX.Y.Z.
@@ -99,6 +102,6 @@ foreach ($d in Get-GuildaFinalIsoDownload -PowerShellVersion $PowerShellVersion 
 
 # 4. The ISO.
 $params = Get-GuildaFinalIsoParameter -Target $Target -IsoPath $IsoPath -ExpectedSha256 $ExpectedSha256 -ImageName $ImageName `
-    -UnattendUserName $UnattendUserName -PowerShellMsiPath $files.PowerShell -ReleaseBundlePath $zip -PythonInstallerPath $files.Python -UILanguage $UILanguage
+    -UnattendUserName $UnattendUserName -PowerShellMsiPath $files.PowerShell -ReleaseBundlePath $zip -PythonInstallerPath $files.Python -ProfileName $ProfileName -UILanguage $UILanguage
 if ($Target -eq 'VM') { Write-Warning 'This ISO ERASES disk 0 of the machine it boots on, without asking. Use it only in a VM.' }
 & (Join-Path $PSScriptRoot 'New-GuildaIso.ps1') @params -WhatIf:$WhatIfPreference

@@ -104,3 +104,45 @@ jobs:
         with:
           name: test-results-windows
           path: TestResults/
+
+  release-build:
+    # The release workflow's build, on every push: it publishes the components as a tag would (the trimming and
+    # CsWinRT analyzers only run on publish) and stages the unsigned bundle, so a tag does not fail on them.
+    name: release build (Windows, unsigned)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/guilda-ui/tauri/app/package-lock.json
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/guilda-ui/tauri/target
+          key: cargo-release-${{ runner.os }}-${{ hashFiles('src/guilda-ui/tauri/Cargo.lock') }}
+          restore-keys: cargo-release-${{ runner.os }}-
+      - name: Build, stage and complete the bundle (unsigned)
+        shell: pwsh
+        run: ./tools/release/Build-GuildaRelease.ps1 -Step Components, Stage, Complete -Out out/release -GitCommit $env:GITHUB_SHA
+      - name: Check the bundle
+        shell: pwsh
+        run: |
+          Import-Module ./tools/release/Guilda.Bundle.psm1 -Force
+          $stage = Get-ChildItem out/release -Directory -Filter 'GuildaOS-*-win-x64' | Select-Object -First 1
+          $r = Test-GuildaBundle -Path $stage.FullName
+          if (-not $r.Ok) { throw "The staged bundle does not pass Test-GuildaBundle: $($r.Problems -join '; ')" }
+          "Bundle $($r.Manifest.version) OK: $(@($r.Manifest.files).Count) files"

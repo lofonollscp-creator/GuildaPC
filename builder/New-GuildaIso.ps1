@@ -35,6 +35,9 @@
         -ReleaseBundlePath D:\dl\GuildaOS-1.0.0-rc.1-win-x64.zip -PythonInstallerPath D:\dl\python-3.14.2-amd64.exe `
         -FirstLogonProfile full -UnattendUserName guilda
 .EXAMPLE
+    # The same, but a menu at the first sign-in asks which profile to apply (it suggests one from the hardware)
+    .\builder\New-GuildaIso.ps1 ... -FirstLogonProfile ask -UnattendUserName guilda
+.EXAMPLE
     # Interactive install media (Setup asks everything), no first-logon automation
     .\builder\New-GuildaIso.ps1 -IsoPath D:\iso\win11.iso -ExpectedSha256 <sha256> -ImageName 'Windows 11 Pro' -FirstLogonProfile ''
 .EXAMPLE

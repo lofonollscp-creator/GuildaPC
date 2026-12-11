@@ -245,7 +245,8 @@ public partial class App : Application
         }
     }
 
-    private IReadOnlyList<MenuEntry> Menu() =>
+    // An array, not IReadOnlyList: CsWinRT cannot trim a collection expression of an interface type (CsWinRT1032).
+    private MenuEntry[] Menu() =>
     [
         new(MenuOpen, $"Open chat\t{_hotkeyText}"),
         new(MenuNewChat, "New chat", Enabled: Client is not null),

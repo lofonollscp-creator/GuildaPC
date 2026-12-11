@@ -11,7 +11,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <Company>GuildaOS</Company>
     <Product>GuildaOS</Product>
-    <Version>1.0.0-rc.1</Version>
+    <Version>1.0.0-rc.2</Version>
     <!-- Supply chain (ADR-0020): every project records its whole package graph, with content hashes, in
          packages.lock.json. In CI (GitHub Actions sets CI=true) restore refuses any change to it, so a
          new or replaced package needs a committed lock update. Refresh: dotnet restore force-evaluate. -->
