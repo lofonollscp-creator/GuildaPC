@@ -32,8 +32,10 @@ BeforeAll {
         'Remove-VMCheckpoint'         = 'VMName, Name'
         'Get-VMHardDiskDrive'         = 'VMName'
     }
+    # Always define the stubs, even on a host with the real Hyper-V module (e.g. Windows CI runners):
+    # functions take precedence over cmdlets, so the module under test resolves to these untyped
+    # stubs and the mocks can return plain objects instead of real VirtualMachine instances.
     foreach ($c in $HyperVStubs.Keys) {
-        if (Get-Command $c -ErrorAction SilentlyContinue) { continue }
         $params = ($HyperVStubs[$c] -split ',\s*' | ForEach-Object { if ($_ -like '`[*') { $_ } else { "`$$_" } }) -join ', '
         $body = "[CmdletBinding(SupportsShouldProcess)] param($params) "
         Set-Item -Path "function:global:$c" -Value ([scriptblock]::Create($body))
@@ -48,6 +50,7 @@ BeforeAll {
 }
 
 AfterAll {
+    foreach ($c in $HyperVStubs.Keys) { Remove-Item -Path "function:global:$c" -ErrorAction SilentlyContinue }
     if (Test-Path $env:GUILDA_LOG_DIR) { Remove-Item $env:GUILDA_LOG_DIR -Recurse -Force }
     Remove-Item Env:GUILDA_LOG_DIR -ErrorAction SilentlyContinue
 }

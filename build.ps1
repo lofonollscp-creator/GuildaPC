@@ -24,8 +24,10 @@ $failures = [System.Collections.Generic.List[string]]::new()
 
 function Get-RepoFile {
     param([string[]]$Include)
+    # Match on the path relative to the repository: the checkout itself may live under a folder
+    # such as /home/runner/work/ on CI runners.
     Get-ChildItem -Path $root -Recurse -File -Include $Include |
-        Where-Object { $_.FullName -notmatch '[\\/](\.git|node_modules|TestResults|out|work)[\\/]' }
+        Where-Object { [IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '^(\.git|node_modules|TestResults|out|work)[\\/]|[\\/](\.git|node_modules)[\\/]' }
 }
 
 function Invoke-Lint {
@@ -34,7 +36,10 @@ function Invoke-Lint {
         throw 'PSScriptAnalyzer is not installed: Install-Module PSScriptAnalyzer -Scope CurrentUser'
     }
     $settings = Join-Path $root 'PSScriptAnalyzerSettings.psd1'
-    $findings = foreach ($f in Get-RepoFile -Include '*.ps1', '*.psm1', '*.psd1') {
+    $psFiles = @(Get-RepoFile -Include '*.ps1', '*.psm1', '*.psd1')
+    if ($psFiles.Count -eq 0) { throw 'No PowerShell files found: file discovery is broken.' }
+    Write-Host "$($psFiles.Count) files"
+    $findings = foreach ($f in $psFiles) {
         Invoke-ScriptAnalyzer -Path $f.FullName -Settings $settings
     }
     if ($findings) {
@@ -44,7 +49,8 @@ function Invoke-Lint {
 
     Write-Host '== shellcheck' -ForegroundColor Cyan
     $shells = @(Get-RepoFile -Include '*.sh')
-    if (Get-Command shellcheck -ErrorAction SilentlyContinue) {
+    if ($shells.Count -eq 0) { $failures.Add('shellcheck: no shell scripts found (file discovery broken?)') }
+    elseif (Get-Command shellcheck -ErrorAction SilentlyContinue) {
         & shellcheck -x @($shells.FullName)
         if ($LASTEXITCODE -ne 0) { $failures.Add('shellcheck') } else { Write-Host 'clean' -ForegroundColor Green }
     } elseif ($script:CIMode) { $failures.Add('shellcheck not installed') }
