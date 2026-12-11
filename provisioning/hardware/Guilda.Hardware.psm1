@@ -245,7 +245,8 @@ function Get-GuildaHardwareCheck {
         [ValidateSet('es', 'en')][string]$Language = (Get-GuildaUiLanguage)
     )
     $inv = $Inventory
-    function Get-Msg([string]$Key, [object[]]$Arg = @()) { Get-GuildaHardwareText -Language $Language -Key $Key -Argument $Arg }
+    $lang = $Language
+    function Get-Msg([string]$Key, [object[]]$Arg = @()) { Get-GuildaHardwareText -Language $lang -Key $Key -Argument $Arg }
     $out = [Collections.Generic.List[pscustomobject]]::new()
     function Add-Check([string]$Id, [string]$Status, [string]$Detail) {
         $out.Add([pscustomobject]@{ Id = $Id; Title = (Get-Msg $Id); Status = $Status; Detail = $Detail })
