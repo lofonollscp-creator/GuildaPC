@@ -95,3 +95,5 @@ práctica. Linux = la edición Linux de GuildaOS (Ubuntu 26.04 + KDE Plasma) sal
 | Fijar dependencias por contenido | `requirements.txt` con `--hash`, acciones por SHA | hashes en el fichero `Packages` firmado de `apt` | W10b |
 | Instalar software en el primer arranque | `FirstLogonCommands` en `autounattend.xml` | `cloud-init` (`runcmd`), preseed `late_command` | W10c |
 | Desempaquetar un archivo sin salir de la carpeta | comprobar cada ruta del zip (zip slip) | `tar` quita `/` y `..` por defecto | W10c |
+| Comprobar el hardware sin tocarlo | CIM/WMI, `Get-Tpm`, `Confirm-SecureBootUEFI`, `Get-SecureBootUEFI db` | `dmidecode`, `/sys/class/tpm`, `mokutil --sb-state`, `/proc/cpuinfo` | W10d |
+| Pasos en orden al primer inicio | un `.cmd` con `start "" /wait` (los FirstLogonCommands no se esperan) | `&&`, o unidades systemd con `After=` | W10d |

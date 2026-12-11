@@ -113,3 +113,43 @@ memory for it.
 ## Verification
 
 See [`docs/verification/2026-12-final-iso.md`](../verification/2026-12-final-iso.md).
+
+## Amendment (2026-12-11): the profile is chosen at the first sign-in; the steps run from one script
+
+The owner checked the project against their own laptop (Intel Core Ultra 5 125U, 16 GB) and asked that
+GuildaOS also suit simpler PCs. Their answers (2026-12-11):
+
+| Question | Choice |
+|---|---|
+| Fixed `full`, or a choice | **The installer asks and offers several options** |
+| A hardware check | **Yes**: a read-only `Test-GuildaHardware.ps1` |
+| The simplest PC GuildaOS accepts | **8 GB, 4 cores, 128 GB** |
+
+Decisions:
+
+- **Profile menu.** `New-GuildaFinalIso.ps1 -Profile` defaults to `ask` (`New-GuildaIso.ps1
+  -FirstLogonProfile ask`). At the first sign-in, `Select-GuildaProfile.ps1 -Register` checks the hardware
+  elevated and saves `logs\hardware.json`, then opens a menu at the desktop. It opens at once if the desktop
+  is already up, and through the user's `RunOnce` key otherwise. The menu lists `base`, `lite`, `standard`
+  and `full`, marks the suggested one and applies the choice through UAC. `0` applies nothing. A fixed
+  `-Profile` keeps the old, menu-less behaviour. `pentest` is not offered there, because it has its own
+  legal notice.
+- **New profiles.** `lite` is `base` + `essentials`. `standard` is `lite` + `web` + `office`. Both are for
+  8 GB PCs.
+- **Suggestion.** Below 8 GB, `base`. With few cores or a small disk, `lite`. From 8 GB, `standard`. From
+  16 GB, with 4 cores, 128 GB and virtualization, `full`. A test VM gets half the host's memory, between 4
+  and 16 GB. The guides gave it 16 GB, which a 16 GB PC cannot host; they now say 8 GB.
+- **Hardware check** (`provisioning/hardware/`). It is read-only: CIM, `Get-SecureBootUEFI`, `Win32_Tpm`
+  and `Get-BitLockerVolume`. It reports what stops or slows an install:
+  - legacy BIOS, Secure Boot, the 2023 CA in the db, the TPM version and virtualization;
+  - an Intel VMD/RST controller, which needs the maker's driver in `-DriverPath`;
+  - a Wi-Fi-only PC;
+  - a Home firmware licence, which needs `-ImageName 'Windows 11 Home'` and never an activation bypass;
+  - BitLocker on, so the user saves the recovery key first.
+
+  It reads only the firmware key's edition description, never the key.
+- **One first-logon script.** Microsoft documents that FirstLogonCommands "now work like
+  AsynchronousCommand": they start together and do not wait for each other. The steps depend on each
+  other (PowerShell 7 → Python → GuildaOS → profile). Stage 06 therefore writes
+  `setup\firstlogon.cmd`, which uses `start /wait` for the installers, and stage 07 adds a single
+  FirstLogonCommand that runs it, logged to `logs\firstlogon-steps.log`.

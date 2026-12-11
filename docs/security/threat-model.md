@@ -236,10 +236,15 @@ Decisions are in [ADR-0021](../decisions/0021-release-in-iso.md).
 | 78 | **A fake Python installer** runs elevated at the first sign-in | It must be named like a final python.org x64 installer, match the wheelhouse's Python, and carry a valid Authenticode signature with O=Python Software Foundation. | Pester (name, version, signature refusal) · ⏳ real signature on Windows |
 | 79 | **A mismatched layer and bundle** (the ISO built from one commit, the bundle from another) | The bundle's version must equal the checkout's `VERSION`; the message names the tag to check out. | Pester |
 | 80 | **Injected first-logon commands** through the account name, component list or installer name | Each is validated against a strict pattern or set before it goes into `autounattend.xml`; each line is checked against the 1024-character limit. | Pester |
+| 81 | **Steps out of order** at the first sign-in (FirstLogonCommands start together): `pwsh` runs before PowerShell 7 is installed, and GuildaOS or the profile half-installs | One FirstLogonCommand runs `setup\firstlogon.cmd`, where each step waits for the previous one (`start /wait` for the installers). | Pester |
+| 82 | **The hardware check leaks the product key**, or changes the PC | It requests only the key's edition description (`-Property OA3xOriginalProductKeyDescription`); a test refuses any other OA3x property in the module. Every probe is a read (CIM, `Get-SecureBootUEFI`, `Win32_Tpm`, `Get-BitLockerVolume`). | Pester, review |
+| 83 | **The profile menu is used to elevate** a script a standard user changed | The menu runs from `%ProgramData%\GuildaOS\layer`, written by the builder, and applies only `base`, `lite`, `standard` or `full` (ValidateSet) through UAC, which the administrator sees. Whether a standard user can write into `layer` is checked in the VM. | Pester · ⏳ ACL in the VM |
 
 ### Residual risks (final ISO)
 
-- rc.1 is not code-signed: the builder can only check the zip against `SHA256SUMS` from the same
+- The profile menu waits at the desktop for a choice. If it is closed, nothing is applied until it is
+  run again (`Select-GuildaProfile.ps1`).
+- rc.1 and rc.2 are not code-signed: the builder can only check the zip against `SHA256SUMS` from the same
   release. The build attestation is checked by hand (`gh attestation verify`).
 - The bundle and the Python installer stay in `%ProgramData%\GuildaOS\setup` after installing (so the
   install can be repeated). They are checked again by `Install-GuildaOS.ps1` before any use.

@@ -11,7 +11,11 @@ Requisitos: haber aplicado (o no) el perfil `base`, PowerShell 7 elevado y conex
 | `web` | **Brave**, **Chrome**, Firefox, Thunderbird con políticas de privacidad. Opcionales: Tor Browser, yt-dlp |
 | `office` | **Microsoft 365 Apps para empresas** (es-ES, en-US, ca-ES), SumatraPDF, GIMP, Inkscape. Opcionales: LibreOffice, Krita, Scribus, Obsidian, Joplin |
 | `dev` | Incluye `essentials`. **VS Code con la telemetría desactivada por política**, Claude Code, herramientas de terminal, Python/uv, Node LTS, Go, Rust, Java 25, .NET 10, Podman, WSL2 con Ubuntu 26.04, Hyper-V. Opcionales: Build Tools, Visual Studio Community, JetBrains Toolbox, Docker Desktop, Ollama, llama.cpp |
-| `full` | `base` + `web` + `office` + `dev` |
+| `lite` | `base` + `essentials`. Para PCs de 8 GB |
+| `standard` | `base` + `essentials` + `web` + `office`, sin desarrollo. Para PCs de 8 GB |
+| `full` | `base` + `web` + `office` + `dev`. Mejor con 16 GB |
+
+¿Cuál le va a tu PC? Lo dice [Compatibilidad](compatibilidad.md).
 
 ## Uso
 

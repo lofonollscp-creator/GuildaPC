@@ -15,7 +15,7 @@ that disk is the virtual disk, never your PC's.
 | **VMware Workstation Pro**, the latest version | Free. Download it from Broadcom's support portal with a free account. *Workstation Player* will not do: it has no virtual TPM. |
 | The ISO and its `.sha256` | `out\GuildaOS-26H2-<id>.iso` and `out\GuildaOS-26H2-<id>.iso.sha256` |
 | Space | 160 GB for the virtual disk (it grows as it is used) |
-| Memory | 16 GB for the VM with the full profile (8 GB is enough with `base`) |
+| Memory | **half** your PC's memory: 8 GB on a 16 GB PC, 16 GB on a 32 GB one ([compatibility](compatibility.md)) |
 
 Check the ISO before using it:
 
@@ -51,7 +51,7 @@ In VMware: **File → New Virtual Machine… → Custom (advanced)**.
 | Encryption | **Only the files needed to support a TPM are encrypted**, and a password | the virtual TPM needs at least its files encrypted; the virtual disk is not encrypted |
 | Firmware Type | **UEFI**, with **Secure Boot** ticked | Windows 11 requires both |
 | Processors | 1 processor, 4 cores | — |
-| Memory | 16384 MB (full) or 8192 MB (base) | — |
+| Memory | 8192 MB on a 16 GB PC (16384 MB on a 32 GB one) | more leaves the PC short of memory; close applications before starting it |
 | Network Type | **NAT** | the full profile needs the internet (winget) |
 | I/O Controller / Disk Type | the proposed ones (NVMe for Windows 11) | Windows has drivers for them |
 | Disk | **Create a new virtual disk**, **160 GB**, *Store virtual disk as a single file*, without *Allocate all disk space now* | it grows as it is used |
@@ -77,7 +77,8 @@ touches it.
 Press **Power on this virtual machine**. The VM ISO boots without "Press any key" (`-NoBootPrompt`),
 erases the virtual disk and installs itself. The only thing it asks for is the account password: the
 one you gave the builder, which you change at the first sign-in. PowerShell 7, Python, GuildaOS and the
-profile then run in that order. The full profile takes a while; keep the VM online.
+profile menu then run in that order. At the desktop, choose a profile in the menu (it suggests one for
+the VM's memory) and accept the UAC prompt. The full profile takes a while; keep the VM online.
 
 ## 4. Check
 

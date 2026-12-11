@@ -17,8 +17,10 @@ carpeta de destino si se desempaqueta sin mirar. `Expand-GuildaReleaseBundle` re
 rechaza las que salen de la carpeta. En Linux, `tar` hace lo mismo por defecto: quita las `/` iniciales y
 no sigue los `..`.
 
-**El orden del primer inicio importa.** Los *FirstLogonCommands* se ejecutan uno tras otro, una sola vez
-y con privilegios de administrador. GuildaOS se instala antes que el perfil porque no necesita red.
+**El orden del primer inicio importa.** Los *FirstLogonCommands* se ejecutan una sola vez y con privilegios
+de administrador. Corrección del 2026-12-11: según Microsoft, ya **no** esperan unos a otros, así que
+ahora un único comando lanza `setup\firstlogon.cmd`, que hace los pasos en orden (ver
+[W10d](W10d-compatibilidad.md)). GuildaOS se instala antes que el perfil porque no necesita red.
 Así, si el perfil `full` falla sin red, el PC no se queda sin GuildaOS. El equivalente en Linux sería
 `cloud-init`: `runcmd` en orden, en el primer arranque.
 

@@ -2,8 +2,8 @@
 
 This guide makes **one ISO** that installs your official Windows 11 with the month's updates, all of
 GuildaOS (the assistant, GuildaPrivSvc, the tray with Ctrl+Alt+Space, the PowerShell module, the chat
-window and the Claude Code integration) and the `full` profile. The only thing you type is your account
-password. The decisions are in [ADR-0021](../../decisions/0021-release-in-iso.md).
+window and the Claude Code integration) and, at the first sign-in, the profile you choose from a menu that
+suggests one for the PC. The only things you type are your account password and that number. The decisions are in [ADR-0021](../../decisions/0021-release-in-iso.md).
 
 > The ISO is **for you only**: do not publish or share it (ADR-0002). It holds your password in Base64,
 > not encrypted. **Test it in a VM first**, and only then on a physical PC.
@@ -25,19 +25,20 @@ The ISO carries **the same bytes as the release**, not a local build.
 1. Tag the head of the branch (it must include ADR-0021) and push the tag:
    ```powershell
    git fetch origin claude/optimistic-maxwell-529zsg
-   git tag -a v1.0.0-rc.1 FETCH_HEAD -m 'GuildaOS 1.0.0-rc.1'
-   git push origin v1.0.0-rc.1
+   git tag -a v1.0.0-rc.2 FETCH_HEAD -m 'GuildaOS 1.0.0-rc.2'
+   git push origin v1.0.0-rc.2
    ```
-   If you already pushed `v1.0.0-rc.1` on an earlier commit, that commit has no `-ReleaseBundlePath`.
-   Bump the version (`Set-GuildaVersion 1.0.0-rc.2`, see [release](release.md)) and tag that.
+   `v1.0.0-rc.1` produced no release (the WinUI shell did not publish); rc.2 fixes it. Never move a tag
+   you have pushed: for another attempt, bump the version (`Set-GuildaVersion`, see [release](release.md))
+   and tag that.
 2. Wait for the **release** workflow (Actions tab). It leaves a **draft** release with
-   `GuildaOS-1.0.0-rc.1-win-x64.zip`, `SHA256SUMS` and the SBOM.
+   `GuildaOS-1.0.0-rc.2-win-x64.zip`, `SHA256SUMS` and the SBOM.
 3. Download the zip and `SHA256SUMS` **into the same folder**, and check the build attestation:
    ```powershell
-   gh release download v1.0.0-rc.1 --repo <owner>/<repo> --pattern 'GuildaOS-*-win-x64.zip' --pattern SHA256SUMS --dir D:\dl
-   gh attestation verify D:\dl\GuildaOS-1.0.0-rc.1-win-x64.zip --repo <owner>/<repo>
+   gh release download v1.0.0-rc.2 --repo <owner>/<repo> --pattern 'GuildaOS-*-win-x64.zip' --pattern SHA256SUMS --dir D:\dl
+   gh attestation verify D:\dl\GuildaOS-1.0.0-rc.2-win-x64.zip --repo <owner>/<repo>
    ```
-   rc.1 is not code-signed, so the attestation is what proves the zip came from your workflow.
+   rc.2 is not code-signed, so the attestation is what proves the zip came from your workflow.
 
 ## 2. Check out the tag
 
@@ -46,7 +47,7 @@ The builder requires the bundle's version to be the repository's:
 ```powershell
 git clone https://github.com/<owner>/<repo> D:\GuildaPC
 cd D:\GuildaPC
-git checkout v1.0.0-rc.1
+git checkout v1.0.0-rc.2
 ```
 
 ## Shortcut: everything in one command
@@ -56,7 +57,8 @@ the rest of this guide:
 
 - it downloads the release zip and `SHA256SUMS`, and checks the attestation;
 - it downloads the PowerShell 7.6.11 MSI and Python 3.14.11 (stage 01 checks their signatures);
-- it runs the builder with the full profile and every component.
+- it runs the builder with every component. At the first sign-in a menu asks for the profile;
+  `-Profile standard` (or `base`, `lite`, `full`) fixes it, with no menu.
 
 ```powershell
 # First without building anything (it downloads and checks everything):
@@ -90,9 +92,9 @@ $common = @{
     ExpectedSha256      = '<sha256 from Microsoft''s page>'
     ImageName           = 'Windows 11 Pro'
     PowerShellMsiPath   = 'D:\dl\PowerShell-7.x.y-win-x64.msi'
-    ReleaseBundlePath   = 'D:\dl\GuildaOS-1.0.0-rc.1-win-x64.zip'
+    ReleaseBundlePath   = 'D:\dl\GuildaOS-1.0.0-rc.2-win-x64.zip'
     PythonInstallerPath = 'D:\dl\python-3.14.z-amd64.exe'
-    FirstLogonProfile   = 'full'
+    FirstLogonProfile   = 'ask'    # the menu; or base, lite, standard, full
 }
 .\builder\New-GuildaIso.ps1 @common -WhatIf
 ```
@@ -115,19 +117,24 @@ It asks for the password twice. Then:
 Import-Module .\tools\vm\hyperv\GuildaTestVM.psm1
 $sha = (Get-Content out\GuildaOS-26H2-final-vm.iso.sha256).Split(' ')[0]
 New-GuildaTestVM -Name guilda-final -IsoPath out\GuildaOS-26H2-final-vm.iso -ExpectedSha256 $sha `
-    -DiskSizeGB 160 -MemoryGB 16 -NestedVirtualization
+    -DiskSizeGB 160 -MemoryGB 8 -NestedVirtualization
 Start-VM guilda-final
 ```
 
-The full profile's Hyper-V and WSL2 need `-NestedVirtualization` to work inside the VM. The VM needs the
-network, because the profile installs software with winget.
+`-MemoryGB`: half your PC's memory (8 on a 16 GB PC, 16 on a 32 GB one); `Test-GuildaHardware.ps1` tells
+you ([compatibility](compatibility.md)). The full profile's Hyper-V and WSL2 need `-NestedVirtualization`
+to work inside the VM. The VM needs the network, because the profile installs software with winget.
 
 **Check** (in the VM, after the first sign-in; the full profile takes a while):
 
+- [ ] At the desktop the profile menu opens, with one marked as suggested; choose one (to test everything,
+      `4`, `full`) and accept the UAC prompt.
+
 - [ ] It boots with Secure Boot and installs without questions.
 - [ ] `C:\ProgramData\GuildaOS\logs\python-install.log` ends without an error, and `py -3.14 --version` answers.
-- [ ] `C:\ProgramData\GuildaOS\logs\guildaos-install.log` ends with *GuildaOS 1.0.0-rc.1 is installed*.
-- [ ] `C:\ProgramData\GuildaOS\logs\firstlogon.log` shows the full profile applied.
+- [ ] `C:\ProgramData\GuildaOS\logs\guildaos-install.log` ends with *GuildaOS 1.0.0-rc.2 is installed*.
+- [ ] `C:\ProgramData\GuildaOS\logs\firstlogon-steps.log` shows the steps in order, and `hardware.json` the
+      hardware check. The profile window ends without errors.
 - [ ] Restart (Hyper-V and WSL ask for it). After the restart, check that:
   - the Guilda icon is in the tray, and Ctrl+Alt+Space opens the chat;
   - `guilda providers` answers in a new terminal;
@@ -142,7 +149,9 @@ Prefer VMware Workstation Pro? Follow [Test the ISO in VMware](vmware-vm.md) ins
 
 ## 6. ISO for the physical PC
 
-Build it only when the VM passed everything. For a PC, do **not** use `WipeDisk0`: with `Interactive`,
+Build it only when the VM passed everything, and after checking that PC with
+`.\provisioning\hardware\Test-GuildaHardware.ps1` ([compatibility](compatibility.md)): if it warns about Intel
+VMD/RST or Wi-Fi, add their drivers with `-DriverPath`; if the licence is Home, use `-ImageName 'Windows 11 Home'`. For a PC, do **not** use `WipeDisk0`: with `Interactive`,
 Setup lets you choose the disk. Leave out `-NoBootPrompt` too, so the PC does not boot from the USB by
 mistake.
 
@@ -162,7 +171,8 @@ hold your password in Base64.
 | *The bundle is GuildaOS X, but this checkout is Y* | `git checkout vX` |
 | *built for Python 3.14, but the installer is Python 3.13* | download the 64-bit 3.14 installer |
 | GuildaOS was not installed in the VM | read `guildaos-install.log`. Then, from an elevated PowerShell 7, run `C:\ProgramData\GuildaOS\setup\bundle\Install-GuildaOS.ps1 -Component Runtime,PrivSvc,Shell,Terminal,Chat,ClaudeCode` |
-| The profile failed without network | connect the network and run `C:\ProgramData\GuildaOS\layer\provisioning\Invoke-GuildaProvision.ps1 -Profile full` |
+| The profile failed without network, or you closed the menu | connect the network and run `pwsh -File C:\ProgramData\GuildaOS\layer\provisioning\Select-GuildaProfile.ps1` |
+| The menu did not show | the same; read `firstlogon-steps.log` and `firstlogon.log` |
 | The ADK was missing at the end | install it and repeat only stage 10: `.\builder\New-GuildaIso.ps1 -Resume <id> -From 10` |
 
 Each stage is described in [the builder guide](builder.md).

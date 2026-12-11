@@ -8,7 +8,11 @@ Requirements: elevated PowerShell 7 and Internet access. **Try it in the test VM
 | `web` | **Brave**, **Chrome**, Firefox, Thunderbird with privacy policies. Optional: Tor Browser, yt-dlp |
 | `office` | **Microsoft 365 Apps for enterprise** (es-ES, en-US, ca-ES), SumatraPDF, GIMP, Inkscape. Optional: LibreOffice, Krita, Scribus, Obsidian, Joplin |
 | `dev` | Includes `essentials`. **VS Code with telemetry off by policy**, Claude Code, CLI tools, Python/uv, Node LTS, Go, Rust, Java 25, .NET 10, Podman, WSL2 Ubuntu 26.04, Hyper-V. Optional: Build Tools, Visual Studio Community, JetBrains Toolbox, Docker Desktop, Ollama, llama.cpp |
-| `full` | `base` + `web` + `office` + `dev` |
+| `lite` | `base` + `essentials`. For PCs with 8 GB |
+| `standard` | `base` + `essentials` + `web` + `office`, no development. For PCs with 8 GB |
+| `full` | `base` + `web` + `office` + `dev`. Best with 16 GB |
+
+Which one suits your PC? See [Compatibility](compatibility.md).
 
 ```powershell
 .\provisioning\Invoke-GuildaProvision.ps1 -Profile full -WhatIf

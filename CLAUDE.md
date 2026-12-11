@@ -86,4 +86,5 @@ pwsh ./build.ps1 -Task Test
 | Developer guides (add a provider / tool / profile) | `docs/dev/` |
 | Supply chain: SHA-pinned actions, Dependabot, wheelhouse hash lock (`Update-GuildaWheelhouseLock.ps1`, `check_wheelhouse_lock.py`) | `.github/dependabot.yml`, `tools/release/wheelhouse/` (ADR-0020) |
 | Final ISO (release bundle + Python inside, installed at first sign-in) | `builder/New-GuildaFinalIso.ps1` (one command), `builder/stages/01-verify.ps1`, `06-inject.ps1`, `07-unattend.ps1`, `docs/user/{es/iso-final,en/final-iso}.md` (ADR-0021) |
+| Hardware check (read-only), first sign-in profile menu, `lite`/`standard` profiles | `provisioning/hardware/` (`Test-GuildaHardware.ps1`), `provisioning/Select-GuildaProfile.ps1`, `docs/user/{es/compatibilidad,en/compatibility}.md` (ADR-0021 amendment) |
 | Threat model | `docs/security/threat-model.md` |

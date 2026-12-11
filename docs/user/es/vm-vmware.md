@@ -15,7 +15,7 @@ VM, ese disco es el disco virtual, nunca el de tu PC.
 | **VMware Workstation Pro**, la última versión | Gratis; se descarga del portal de soporte de Broadcom con una cuenta gratuita. *Workstation Player* no sirve: no tiene TPM virtual. |
 | La ISO y su `.sha256` | `out\GuildaOS-26H2-<id>.iso` y `out\GuildaOS-26H2-<id>.iso.sha256` |
 | Espacio | 160 GB para el disco virtual (crece según se usa) |
-| Memoria | 16 GB para la VM con el perfil `full` (8 GB bastan con `base`) |
+| Memoria | la **mitad** de la de tu PC: 8 GB en un PC de 16 GB, 16 GB en uno de 32 ([compatibilidad](compatibilidad.md)) |
 
 Comprueba la ISO antes de usarla:
 
@@ -52,7 +52,7 @@ En VMware: **File → New Virtual Machine… → Custom (advanced)**.
 | Encryption | **Only the files needed to support a TPM are encrypted** y una contraseña | el TPM virtual necesita cifrar al menos sus archivos; el disco virtual no se cifra |
 | Firmware Type | **UEFI** con **Secure Boot** marcado | Windows 11 los exige |
 | Processors | 1 procesador, 4 núcleos | — |
-| Memory | 16384 MB (`full`) u 8192 MB (`base`) | — |
+| Memory | 8192 MB en un PC de 16 GB (16384 MB en uno de 32 GB) | más deja al PC sin memoria; cierra programas antes de arrancarla |
 | Network Type | **NAT** | el perfil `full` necesita internet (winget) |
 | I/O Controller / Disk Type | los que propone (NVMe para Windows 11) | Windows los reconoce sin drivers |
 | Disk | **Create a new virtual disk**, **160 GB**, *Store virtual disk as a single file*, sin *Allocate all disk space now* | crece según se usa |
@@ -77,7 +77,8 @@ No desactives Secure Boot para que algo funcione: Windows 11 lo necesita, y Guil
 Pulsa **Power on this virtual machine**. La ISO para VM arranca sin "Press any key" (`-NoBootPrompt`),
 borra el disco virtual y se instala sola. Solo te pide la contraseña de la cuenta, que es la que diste al
 builder, y que la cambies en el primer inicio de sesión. Después corren, en orden, PowerShell 7, Python,
-GuildaOS y el perfil. El perfil `full` tarda bastante; deja la VM con red.
+GuildaOS y el menú de perfiles. En el escritorio, elige un perfil en el menú (te recomienda uno según la
+memoria de la VM) y acepta la ventana de UAC. El perfil `full` tarda bastante; deja la VM con red.
 
 ## 4. Comprobar
 
