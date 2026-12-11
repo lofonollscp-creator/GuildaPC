@@ -135,6 +135,8 @@ jobs:
             src/guilda-ui/tauri/target
           key: cargo-release-${{ runner.os }}-${{ hashFiles('src/guilda-ui/tauri/Cargo.lock') }}
           restore-keys: cargo-release-${{ runner.os }}-
+      - name: Install the Python packages (as the release workflow's test step does)
+        run: python -m pip install -e "src/guilda-core[dev]" -e src/guilda-cli -e src/guilda-mcp
       - name: Build, stage and complete the bundle (unsigned)
         shell: pwsh
         run: ./tools/release/Build-GuildaRelease.ps1 -Step Components, Stage, Complete -Out out/release -GitCommit $env:GITHUB_SHA
