@@ -31,6 +31,7 @@ if ($Context['FirstLogonProfile'] -or $Context['BundleDir']) {
 }
 
 $python = $null
+$bundleComponents = @()
 if ($Context['BundleDir']) {
     # Checked again: the work folder may have changed since stage 01 (a -Resume, another process).
     Import-Module (Join-Path $Context.RepoRoot 'tools/release/Guilda.Bundle.psm1') -Force
@@ -41,6 +42,18 @@ if ($Context['BundleDir']) {
         $python = Split-Path -Leaf $Context.PythonInstallerPath
         Copy-Item -LiteralPath $Context.PythonInstallerPath -Destination (Join-Path $guilda "setup/$python") -Force
     }
+    $bundleComponents = @($Context.BundleComponents -split ',')
+}
+
+# The first sign-in steps, in one script that runs them in order (stage 07 adds the command that starts it).
+if ($Context['Unattend'] -and ($Context['FirstLogonProfile'] -or $Context['BundleDir'])) {
+    $first = @{ ProfileName = [string]$Context['FirstLogonProfile'] }
+    if ($bundleComponents.Count) {
+        $first.BundleComponent = $bundleComponents
+        $first.Member = $Context.Unattend.UserName
+        if ($python) { $first.PythonInstaller = $python }
+    }
+    [IO.File]::WriteAllText((Join-Path $guilda 'setup/firstlogon.cmd'), (Get-GuildaFirstLogonScript @first), [Text.UTF8Encoding]::new($false))
 }
 
 $drivers = 0

@@ -423,12 +423,16 @@ function Get-GuildaPythonInstallerVersion {
 function Get-GuildaFirstLogonCommand {
     <#
     .SYNOPSIS
-        FirstLogonCommands: install PowerShell 7 (MSI injected by stage 06), then, with a release bundle,
-        Python for all users and GuildaOS itself, then apply a profile.
+        The first sign-in steps, as lines of %ProgramData%\GuildaOS\setup\firstlogon.cmd: install PowerShell 7
+        (MSI injected by stage 06), then, with a release bundle, Python for all users and GuildaOS itself,
+        then apply a profile.
     .DESCRIPTION
-        FirstLogonCommands run once, in order and synchronously, elevated, at the first sign-in of an
-        administrator. They are used instead of SetupComplete.cmd, which Windows skips when an OEM product
-        key is used (physical PCs with a firmware key). Output goes to %ProgramData%\GuildaOS\logs.
+        One FirstLogonCommand runs that script, elevated, at the first sign-in of an administrator, before
+        the desktop. One script, because Microsoft documents that FirstLogonCommands now start together
+        and do not wait for each other; inside the script each step waits for the previous one (start /wait
+        for the installers, which are GUI programs). FirstLogonCommands are used instead of
+        SetupComplete.cmd, which Windows skips when an OEM product key is used (physical PCs with a firmware
+        key). Output goes to %ProgramData%\GuildaOS\logs.
         -ProfileName ask does not apply a profile: Select-GuildaProfile.ps1 -Register checks the hardware
         and opens a menu at the desktop, where the person chooses the profile (ADR-0021 amendment).
         GuildaOS is installed before the profile: it needs no network, so a profile that fails for lack of
@@ -451,25 +455,58 @@ function Get-GuildaFirstLogonCommand {
     $setup = '%ProgramData%\GuildaOS\setup'
     $pwsh = '"%ProgramFiles%\PowerShell\7\pwsh.exe" -NoProfile'
     $commands = [Collections.Generic.List[string]]::new()
-    $commands.Add("cmd.exe /c msiexec.exe /i `"$setup\PowerShell-x64.msi`" /quiet /norestart ADD_PATH=1 USE_MU=1 ENABLE_MU=1 /l*v `"$logs\powershell-msi.log`"")
+    $commands.Add("start `"`" /wait msiexec.exe /i `"$setup\PowerShell-x64.msi`" /quiet /norestart ADD_PATH=1 USE_MU=1 ENABLE_MU=1 /l*v `"$logs\powershell-msi.log`"")
     if ($PythonInstaller) {
         # The full installer's documented unattended options (docs.python.org, "Installing without UI").
-        $commands.Add("cmd.exe /c `"`"$setup\$PythonInstaller`" /quiet InstallAllUsers=1 PrependPath=1 Include_test=0 Include_launcher=1 InstallLauncherAllUsers=1 /log `"$logs\python-install.log`"`"")
+        $commands.Add("start `"`" /wait `"$setup\$PythonInstaller`" /quiet InstallAllUsers=1 PrependPath=1 Include_test=0 Include_launcher=1 InstallLauncherAllUsers=1 /log `"$logs\python-install.log`"")
     }
     if ($BundleComponent.Count) {
         # -Command, not -File: -File would pass "Runtime,PrivSvc" as one string to the string[] parameter.
         $components = ($BundleComponent | Select-Object -Unique) -join ','
-        $commands.Add("cmd.exe /c `"$pwsh -Command `"& '$setup\bundle\Install-GuildaOS.ps1' -Component $components -Member '$Member'; exit [int](-not `$?)`" >> `"$logs\guildaos-install.log`" 2>&1`"")
+        $commands.Add("$pwsh -Command `"& '$setup\bundle\Install-GuildaOS.ps1' -Component $components -Member '$Member'; exit [int](-not `$?)`" >> `"$logs\guildaos-install.log`" 2>&1")
     }
     if ($ProfileName) {
         $commands.Add($(if ($ProfileName -eq 'ask') {
-                    "cmd.exe /c `"$pwsh -File `"%ProgramData%\GuildaOS\layer\provisioning\Select-GuildaProfile.ps1`" -Register >> `"$logs\firstlogon.log`" 2>&1`""
+                    "$pwsh -File `"%ProgramData%\GuildaOS\layer\provisioning\Select-GuildaProfile.ps1`" -Register >> `"$logs\firstlogon.log`" 2>&1"
                 } else {
-                    "cmd.exe /c `"$pwsh -File `"%ProgramData%\GuildaOS\layer\provisioning\Invoke-GuildaProvision.ps1`" -Profile $ProfileName -NoRestorePoint >> `"$logs\firstlogon.log`" 2>&1`""
+                    "$pwsh -File `"%ProgramData%\GuildaOS\layer\provisioning\Invoke-GuildaProvision.ps1`" -Profile $ProfileName -NoRestorePoint >> `"$logs\firstlogon.log`" 2>&1"
                 }))
     }
     foreach ($c in $commands) { if ($c.Length -gt 1024) { throw "A first-logon command is longer than 1024 characters: $c" } }
     @($commands)
+}
+
+# The one FirstLogonCommand of an ISO with first sign-in steps: it runs setup\firstlogon.cmd (stage 06).
+$script:FirstLogonRunner = 'cmd.exe /c ""%ProgramData%\GuildaOS\setup\firstlogon.cmd" >> "%ProgramData%\GuildaOS\logs\firstlogon-steps.log" 2>&1"'
+
+function Get-GuildaFirstLogonScript {
+    <#
+    .SYNOPSIS
+        The text of %ProgramData%\GuildaOS\setup\firstlogon.cmd: the steps of Get-GuildaFirstLogonCommand,
+        one after another, and the FirstLogonCommand that runs it (Get-GuildaFirstLogonRunner).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [AllowEmptyString()][string]$ProfileName = '',
+        [string[]]$BundleComponent = @(),
+        [AllowEmptyString()][string]$PythonInstaller = '',
+        [AllowEmptyString()][string]$Member = ''
+    )
+    $steps = @(Get-GuildaFirstLogonCommand @PSBoundParameters)
+    $lines = @('@echo off', 'rem GuildaOS first sign-in, written by the ISO builder. Each step waits for the previous one.')
+    $i = 0
+    foreach ($s in $steps) { $i++; $lines += "echo [%date% %time%] step $i of $($steps.Count)"; $lines += $s }
+    $lines += 'echo [%date% %time%] done'
+    ($lines -join "`r`n") + "`r`n"
+}
+
+function Get-GuildaFirstLogonRunner {
+    <# The single FirstLogonCommand that runs %ProgramData%\GuildaOS\setup\firstlogon.cmd. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    $script:FirstLogonRunner
 }
 
 function Get-GuildaGitHubRepository {
@@ -633,5 +670,5 @@ Export-ModuleMember -Function Get-GuildaFreeSpaceGB, Find-GuildaOscdimg, Mount-G
     Remove-GuildaImageAppx, Get-GuildaImageFeatureState, Disable-GuildaImageFeature, Add-GuildaImageDriver, Invoke-GuildaComponentCleanup,
     Save-GuildaDownload, Get-GuildaCertificateChain, Test-GuildaMicrosoftSignature, Test-GuildaPublisherSignature, Expand-GuildaReleaseBundle, Get-GuildaCertificateOrganization,
     Test-GuildaMicrosoftSigner, Invoke-GuildaOscdimg, Get-GuildaUpdateManifest, Get-GuildaOscdimgArgument,
-    Get-GuildaFirstLogonCommand, Get-GuildaSha256SumsEntry, Get-GuildaPythonInstallerVersion, Get-GuildaGitHubRepository,
+    Get-GuildaFirstLogonCommand, Get-GuildaFirstLogonScript, Get-GuildaFirstLogonRunner, Get-GuildaSha256SumsEntry, Get-GuildaPythonInstallerVersion, Get-GuildaGitHubRepository,
     Get-GuildaFinalIsoDownload, Get-GuildaFinalIsoParameter, Test-GuildaProtectedAppx, Test-GuildaProtectedFeature, Get-GuildaBuildStage, Invoke-GuildaBuild

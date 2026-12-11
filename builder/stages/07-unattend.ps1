@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Stage 07 - unattend: write autounattend.xml at the root of the media (W1 generator), adding the
-# FirstLogonCommands that install PowerShell 7, then (with a release bundle) Python and GuildaOS, then
-# apply the first-logon profile.
+# Stage 07 - unattend: write autounattend.xml at the root of the media (W1 generator), adding the one
+# FirstLogonCommand that runs %ProgramData%\GuildaOS\setup\firstlogon.cmd (written by stage 06): PowerShell 7,
+# then (with a release bundle) Python and GuildaOS, then the profile or the profile menu, in order.
 # The password is Base64-encoded in that file (NOT encrypted): the ISO must stay on this machine.
 [CmdletBinding()]
 param([Parameter(Mandatory)][hashtable]$Context)
@@ -14,13 +14,7 @@ if (-not $Context['Unattend']) {
 }
 $params = @{} + $Context.Unattend
 $params.ImageName = $Context.ImageName
-$first = @{ ProfileName = [string]$Context['FirstLogonProfile'] }
-if ($Context['BundleDir']) {
-    $first.BundleComponent = @($Context.BundleComponents -split ',')
-    $first.Member = $Context.Unattend.UserName
-    if ('Runtime' -in $first.BundleComponent -and $Context['PythonInstallerPath']) { $first.PythonInstaller = Split-Path -Leaf $Context.PythonInstallerPath }
-}
-if ($first.ProfileName -or $first['BundleComponent']) { $params.FirstLogonCommand = @(Get-GuildaFirstLogonCommand @first) }
+if ($Context['FirstLogonProfile'] -or $Context['BundleDir']) { $params.FirstLogonCommand = @(Get-GuildaFirstLogonRunner) }
 $xml = New-GuildaUnattendXml @params
 $path = Join-Path $Context.ExtractDir 'autounattend.xml'
 [IO.File]::WriteAllText($path, $xml, [Text.UTF8Encoding]::new($false))

@@ -242,6 +242,18 @@ Describe 'first-logon commands and the protected lists' {
         $c[1] | Should -BeLike '*pwsh.exe*Invoke-GuildaProvision.ps1" -Profile base -NoRestorePoint*firstlogon.log*'
         $c[1] | Should -Not -BeLike '*ExecutionPolicy*'
     }
+    It 'puts the steps in one script, so each waits for the previous one, started by one command' {
+        $text = Get-GuildaFirstLogonScript -ProfileName ask -BundleComponent Runtime -PythonInstaller 'python-3.14.2-amd64.exe' -Member guilda
+        $text | Should -BeLike "@echo off`r`n*"
+        $steps = @(Get-GuildaFirstLogonCommand -ProfileName ask -BundleComponent Runtime -PythonInstaller 'python-3.14.2-amd64.exe' -Member guilda)
+        $pos = foreach ($s in $steps) { $text.IndexOf($s) }
+        $pos | Should -Not -Contain -1
+        ($pos | Sort-Object) | Should -Be $pos
+        $steps[0] | Should -BeLike 'start "" /wait *'
+        $steps[1] | Should -BeLike 'start "" /wait *'
+        Get-GuildaFirstLogonRunner | Should -BeLike '*cmd.exe /c*%ProgramData%\GuildaOS\setup\firstlogon.cmd*firstlogon-steps.log*'
+        (Get-GuildaFirstLogonRunner).Length | Should -BeLessOrEqual 1024
+    }
     It 'rejects unsafe profile names' { { Get-GuildaFirstLogonCommand -ProfileName 'base & calc' } | Should -Throw }
     It 'with -ProfileName ask, checks the hardware and registers the profile menu instead of applying a profile' {
         $c = @(Get-GuildaFirstLogonCommand -ProfileName ask -BundleComponent Runtime -PythonInstaller 'python-3.14.2-amd64.exe' -Member guilda)
@@ -318,9 +330,10 @@ Describe 'Invoke-GuildaBuild (stages 01-10 with fake backends)' {
         (Get-Content (Join-Path $ctx.MountDir 'ProgramData/GuildaOS/layer/build.json') -Raw | ConvertFrom-Json).gitCommit | Should -Be 'abc1234'
         $script:Calls | Should -Contain "copy:$(Join-Path $RepoRoot 'provisioning')"
 
-        # autounattend.xml with the first-logon profile.
+        # autounattend.xml runs setup\firstlogon.cmd, which applies the first-logon profile.
         $un = Get-Content (Join-Path $ctx.ExtractDir 'autounattend.xml') -Raw
-        $un | Should -Match 'Invoke-GuildaProvision.ps1&quot; -Profile base|Invoke-GuildaProvision.ps1" -Profile base'
+        $un | Should -Match 'setup\\firstlogon.cmd'
+        Get-Content -Raw (Join-Path $ctx.MountDir 'ProgramData/GuildaOS/setup/firstlogon.cmd') | Should -Match 'Invoke-GuildaProvision.ps1" -Profile base'
         $un | Should -Match '<Value>Windows 11 Pro</Value>'
 
         # ISO and its hash.
@@ -582,8 +595,14 @@ Describe 'Invoke-GuildaBuild with a release bundle (ADR-0021)' {
 
         [xml]$x = Get-Content (Join-Path $ctx.ExtractDir 'autounattend.xml') -Raw
         $ns = [Xml.XmlNamespaceManager]::new($x.NameTable); $ns.AddNamespace('u', 'urn:schemas-microsoft-com:unattend')
-        $lines = @($x.SelectNodes('//u:FirstLogonCommands/u:SynchronousCommand/u:CommandLine', $ns) | ForEach-Object InnerText)
-        $lines[1] | Should -BeLike '*python-3.14.2-amd64.exe" /quiet InstallAllUsers=1*'
+        $commands = @($x.SelectNodes('//u:FirstLogonCommands/u:SynchronousCommand/u:CommandLine', $ns) | ForEach-Object InnerText)
+        @($commands | Where-Object { $_ -like '*GuildaOS*' }) | Should -Be @(Get-GuildaFirstLogonRunner)
+        $script = Get-Content -Raw (Join-Path $ctx.MountDir 'ProgramData/GuildaOS/setup/firstlogon.cmd')
+        $script | Should -Match "`r`n"
+        $lines = @($script -split "`r`n" | Where-Object { $_ -and $_ -notmatch '^(@echo|rem |echo )' })
+        $lines | Should -HaveCount 4
+        $lines[0] | Should -BeLike 'start "" /wait msiexec.exe*'
+        $lines[1] | Should -BeLike 'start "" /wait "*python-3.14.2-amd64.exe" /quiet InstallAllUsers=1*'
         $lines[2] | Should -BeLike "*Install-GuildaOS.ps1' -Component Layer,Runtime,PrivSvc,Shell,Terminal,Chat,ClaudeCode -Member 'guilda'*"
         $lines[3] | Should -BeLike '*-Profile full*'
 

@@ -4,9 +4,9 @@
     Asks which GuildaOS profile to apply on this PC, suggests one from its hardware, and applies it.
 .DESCRIPTION
     The final ISO runs it at the first sign-in (ADR-0021, amended 2026-12-11):
-      -Register   in the elevated first-logon commands: it checks the hardware (read-only), saves the
-                  report to %ProgramData%\GuildaOS\logs\hardware.json and adds itself to the signed-in
-                  user's RunOnce key, so the menu opens on the desktop, where it can be seen.
+      -Register   in the elevated first-logon steps: it checks the hardware (read-only), saves the
+                  report to %ProgramData%\GuildaOS\logs\hardware.json and opens the menu where it can be
+                  seen: now, if the desktop is already up, or else through the signed-in user's RunOnce key.
       (no switch) the menu: it shows the hardware warnings, the profiles and the suggested one (Enter
                   takes it), then applies the choice with Invoke-GuildaProvision.ps1, elevated (UAC).
     It can be run again at any time; choosing 0 applies nothing.
@@ -44,10 +44,17 @@ if ($Register) {
     if ($PSCmdlet.ShouldProcess('HKCU RunOnce GuildaOSProfile', "Write $ReportPath and open the profile menu at the desktop")) {
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $ReportPath) -Force
         $report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ReportPath -Encoding utf8
-        $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
-        if (-not (Test-Path $key)) { $null = New-Item -Path $key -Force }
-        Set-ItemProperty -Path $key -Name 'GuildaOSProfile' -Value $command
-        Write-Host "Hardware: $($report.recommendation.Profile) suggested; the profile menu opens at the desktop."
+        $session = (Get-Process -Id $PID).SessionId
+        if (Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object SessionId -EQ $session) {
+            # The desktop is already up (the first-logon steps may finish after it): open the menu now.
+            Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -ArgumentList "-NoProfile -File `"$PSCommandPath`""
+            Write-Host "Hardware: $($report.recommendation.Profile) suggested; the profile menu is open on the desktop."
+        } else {
+            $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+            if (-not (Test-Path $key)) { $null = New-Item -Path $key -Force }
+            Set-ItemProperty -Path $key -Name 'GuildaOSProfile' -Value $command
+            Write-Host "Hardware: $($report.recommendation.Profile) suggested; the profile menu opens at the desktop."
+        }
     }
     return
 }
