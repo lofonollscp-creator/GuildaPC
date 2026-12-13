@@ -103,7 +103,7 @@ Describe 'software profile definitions' {
         ($wu | Where-Object { $_.Name -eq 'DeferFeatureUpdatesPeriodInDays' }).Value | Should -Be 30
         # One value per registry name: business must not fight base over the same setting.
         $wu | Group-Object Name | Where-Object Count -GT 1 | Should -BeNullOrEmpty
-        foreach ($w in $wu) { $w.Editions | Should -Not -Contain 'Home' -Because 'Windows Update for Business needs Pro or higher' }
+        foreach ($w in $wu) { $(if ($w -is [System.Collections.IDictionary]) { $w['Editions'] } else { $w.PSObject.Properties['Editions']?.Value }) | Should -Not -Contain 'Home' -Because 'Windows Update for Business needs Pro or higher' }
         $game = @((Get-GuildaProfile -Name gaming -ProfilesRoot $ProfilesRoot).Settings)
         ($game | Where-Object Id -EQ 'gaming.steam').PackageId | Should -Be 'Valve.Steam'
         @($game | Where-Object { $_.Id -like 'office.*' -or $_.Id -like 'dev.*' }) | Should -HaveCount 0
