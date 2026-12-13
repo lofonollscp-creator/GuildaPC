@@ -6,6 +6,10 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2026-12-13
+
+Third release candidate: performance tools and business and gaming profiles (W11).
+
 ### Added
 
 - **Performance tools** (W11, [ADR-0022](docs/decisions/0022-performance-and-roles.md),
@@ -121,6 +125,7 @@ image or binary. Test it in a VM first.
   script remains.
 - **Most features still wait for their VM checks.** See `docs/verification/`.
 
-[Unreleased]: https://github.com/lofonollscp-creator/GuildaPC/compare/v1.0.0-rc.2...HEAD
+[Unreleased]: https://github.com/lofonollscp-creator/GuildaPC/compare/v1.0.0-rc.3...HEAD
+[1.0.0-rc.3]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.1

@@ -23,7 +23,7 @@
     PrivateData          = @{
         PSData = @{
             # Set by tools/release (Set-GuildaVersion): empty for a final release, e.g. 'rc1' otherwise.
-            Prerelease = 'rc2'
+            Prerelease = 'rc3'
         }
     }
 }
