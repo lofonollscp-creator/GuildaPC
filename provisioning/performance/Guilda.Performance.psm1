@@ -541,9 +541,14 @@ function Undo-GuildaStartupChange {
     $open = @($journal | Where-Object { -not $_.Undone -and (-not $Id -or $_.Id -eq $Id) })
     if ($open.Count -eq 0) { throw $(if ($Id) { "No startup change '$Id' to undo." } else { 'No startup change to undo.' }) }
     $entry = $open[-1]
+    # The journal is a user-writable file: check every field before it is used to write anything.
+    if (-not ($entry.Location -is [string] -and $script:StartupLocations.Contains($entry.Location))) { throw "Startup change '$($entry.Id)' has an unknown location." }
+    if (-not @(Get-GuildaStartupEntry -Location $entry.Location | Where-Object { $_.Name -eq $entry.Name })) { throw "'$($entry.Name)' is no longer a startup entry in $($entry.Location): nothing to restore." }
+    if ($entry.Name -match $script:ProtectedStartupPattern) { throw "'$($entry.Name)' is a Windows Security entry: GuildaOS does not change it." }
+    $bytes = if ($entry.Before) { [Convert]::FromBase64String($entry.Before) } else { $null }
+    if ($null -ne $bytes -and $bytes.Length -ne 12) { throw "Startup change '$($entry.Id)' has an invalid saved value." }
     if ($script:StartupLocations[$entry.Location].Scope -eq 'Machine' -and -not (Test-GuildaIsAdmin)) { throw "'$($entry.Name)' starts for every user: undo it in an elevated PowerShell." }
     if (-not $PSCmdlet.ShouldProcess("$($entry.Name) ($($entry.Location))", 'Restore the startup state')) { return }
-    $bytes = if ($entry.Before) { [Convert]::FromBase64String($entry.Before) } else { $null }
     Set-GuildaStartupApproved -Location $entry.Location -Name $entry.Name -Bytes $bytes -Confirm:$false
     $entry.Undone = $true
     Write-GuildaJsonFile -Path $journalPath -Value $journal

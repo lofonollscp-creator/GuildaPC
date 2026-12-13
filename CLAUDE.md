@@ -14,7 +14,7 @@ read it before starting a milestone. Decisions taken since then are recorded in
    them in the ADR or the commit.
 2. **Verify before asserting.** Check ⚠️ items against current reality and log the result in
    [`docs/verification/`](docs/verification/), with sources.
-3. **Milestones** W0–W10 (spec §11). Close each one with green tests, a commit and a summary of
+3. **Milestones** W0–W10 (spec §11), then W11 (ADR-0022). Close each one with green tests, a commit and a summary of
    done vs pending, plus a learning note with exercises in `docs/learning/` (spec §16).
 4. **Everything is tested in a VM first** (Hyper-V or QEMU/KVM, `tools/vm/`) before any physical
    PC, following the promotion path in spec §16.7.
@@ -87,4 +87,5 @@ pwsh ./build.ps1 -Task Test
 | Supply chain: SHA-pinned actions, Dependabot, wheelhouse hash lock (`Update-GuildaWheelhouseLock.ps1`, `check_wheelhouse_lock.py`) | `.github/dependabot.yml`, `tools/release/wheelhouse/` (ADR-0020) |
 | Final ISO (release bundle + Python inside, installed at first sign-in) | `builder/New-GuildaFinalIso.ps1` (one command), `builder/stages/01-verify.ps1`, `06-inject.ps1`, `07-unattend.ps1`, `docs/user/{es/iso-final,en/final-iso}.md` (ADR-0021) |
 | Hardware check (read-only), first sign-in profile menu, `lite`/`standard` profiles | `provisioning/hardware/` (`Test-GuildaHardware.ps1`), `provisioning/Select-GuildaProfile.ps1`, `docs/user/{es/compatibilidad,en/compatibility}.md` (ADR-0021 amendment) |
+| Performance tools (`guilda health/startup/gamemode/bench/gaming`), PresentMon pin; `business`/`gaming`/`maintenance` profiles; export a PC as a local package | `provisioning/performance/`, `src/guilda-core/guilda_core/performance.py`, `provisioning/profiles/`, `provisioning/local/Export-GuildaMachineProfile.ps1` (ADR-0022) |
 | Threat model | `docs/security/threat-model.md` |

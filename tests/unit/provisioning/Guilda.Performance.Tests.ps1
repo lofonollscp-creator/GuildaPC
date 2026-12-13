@@ -109,6 +109,18 @@ Describe 'Startup apps' {
         $script:approved['UserRun|Spotify'] | Should -BeNullOrEmpty
         { Undo-GuildaStartupChange } | Should -Throw '*No startup change*'
     }
+    It 'refuses to undo from a tampered journal: <case>' -ForEach @(
+        @{ case = 'unknown location'; entry = @{ Location = 'Services'; Name = 'Spotify'; Before = $null } }
+        @{ case = 'name not a startup entry'; entry = @{ Location = 'UserRun'; Name = 'Evil'; Before = $null } }
+        @{ case = 'protected entry'; entry = @{ Location = 'MachineRun'; Name = 'SecurityHealth'; Before = $null } }
+        @{ case = 'bad saved bytes'; entry = @{ Location = 'UserRun'; Name = 'Spotify'; Before = [Convert]::ToBase64String([byte[]](1..40)) } }
+    ) {
+        $null = New-Item -ItemType Directory -Path $script:dataDir -Force
+        $record = @{ Id = 'ab12cd34'; At = '2026-12-13T00:00:00Z'; Enabled = $false; Undone = $false } + $entry
+        ConvertTo-Json -InputObject @($record) | Set-Content -LiteralPath (Join-Path $script:dataDir 'startup-journal.json')
+        { Undo-GuildaStartupChange } | Should -Throw
+        Should -Invoke -ModuleName Guilda.Performance Set-GuildaStartupApproved -Times 0
+    }
     It 'does nothing when the app is already in that state' {
         (Set-GuildaStartupItem -Name Teams -Enabled $true).Changed | Should -BeFalse
         Should -Invoke -ModuleName Guilda.Performance Set-GuildaStartupApproved -Times 0
@@ -266,5 +278,20 @@ Describe 'Invoke-GuildaPerformance.ps1' {
         $errors | Should -BeNullOrEmpty
         $ast.Extent.Text | Should -Match '\.SYNOPSIS\s+GuildaOS performance tools'
         (Get-Command $script).Parameters['Command'].Attributes.ValidValues | Should -Be @('health', 'startup', 'gamemode', 'bench', 'gaming')
+    }
+}
+
+Describe 'What the performance tools never do' {
+    It 'calls no command that stops services or processes, or touches security, boot or updates' {
+        $forbidden = '^(Stop-Service|Set-Service|Remove-Service|New-Service|Stop-Process|Set-MpPreference|Add-MpPreference|Disable-WindowsOptionalFeature|Set-ProcessMitigation|bcdedit(\.exe)?|sc(\.exe)?|taskkill(\.exe)?|reagentc(\.exe)?|manage-bde(\.exe)?|Suspend-BitLocker|Disable-BitLocker|Set-NetFirewallProfile|netsh(\.exe)?)$'
+        foreach ($file in Get-ChildItem (Join-Path $RepoRoot 'provisioning/performance') -Include '*.ps1', '*.psm1' -Recurse) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
+            $names = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ }
+            @($names | Where-Object { (Split-Path $_ -Leaf) -match $forbidden }) | Should -BeNullOrEmpty -Because $file.Name
+        }
+    }
+    It 'writes no registry path outside StartupApproved' {
+        $text = Get-Content -Raw (Join-Path $RepoRoot 'provisioning/performance/Guilda.Performance.psm1')
+        $text | Should -Not -Match 'DeviceGuard\\\\Scenarios|HypervisorEnforcedCodeIntegrity|FeatureSettingsOverride|HwSchMode|GameDVR_|Windows Defender\\\\'
     }
 }

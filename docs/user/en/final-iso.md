@@ -58,7 +58,7 @@ the rest of this guide:
 - it downloads the release zip and `SHA256SUMS`, and checks the attestation;
 - it downloads the PowerShell 7.6.11 MSI and Python 3.14.11 (stage 01 checks their signatures);
 - it runs the builder with every component. At the first sign-in a menu asks for the profile;
-  `-Profile standard` (or `base`, `lite`, `full`) fixes it, with no menu.
+  `-Profile standard` (or `base`, `lite`, `full`, `business`, `gaming`) fixes it, with no menu.
 
 ```powershell
 # First without building anything (it downloads and checks everything):
@@ -94,7 +94,7 @@ $common = @{
     PowerShellMsiPath   = 'D:\dl\PowerShell-7.x.y-win-x64.msi'
     ReleaseBundlePath   = 'D:\dl\GuildaOS-1.0.0-rc.2-win-x64.zip'
     PythonInstallerPath = 'D:\dl\python-3.14.z-amd64.exe'
-    FirstLogonProfile   = 'ask'    # the menu; or base, lite, standard, full
+    FirstLogonProfile   = 'ask'    # the menu; or base, lite, standard, full, business, gaming
 }
 .\builder\New-GuildaIso.ps1 @common -WhatIf
 ```

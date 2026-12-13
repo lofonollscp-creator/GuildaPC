@@ -59,7 +59,7 @@ el resto de esta guía:
 - baja el zip de la release y `SHA256SUMS`, y comprueba la atestación;
 - baja el MSI de PowerShell 7.6.11 y Python 3.14.11 (sus firmas las comprueba la etapa 01);
 - lanza el builder con todos los componentes. En el primer inicio de sesión, un menú pregunta el perfil;
-  `-Profile standard` (o `base`, `lite`, `full`) lo fija sin menú.
+  `-Profile standard` (o `base`, `lite`, `full`, `business`, `gaming`) lo fija sin menú.
 
 ```powershell
 # Primero sin construir nada (descarga y comprueba todo):
@@ -96,7 +96,7 @@ $common = @{
     PowerShellMsiPath   = 'D:\dl\PowerShell-7.x.y-win-x64.msi'
     ReleaseBundlePath   = 'D:\dl\GuildaOS-1.0.0-rc.2-win-x64.zip'
     PythonInstallerPath = 'D:\dl\python-3.14.z-amd64.exe'
-    FirstLogonProfile   = 'ask'    # the menu; or base, lite, standard, full
+    FirstLogonProfile   = 'ask'    # the menu; or base, lite, standard, full, business, gaming
 }
 .\builder\New-GuildaIso.ps1 @common -WhatIf
 ```

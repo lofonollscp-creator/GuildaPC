@@ -27,6 +27,10 @@ Al primer inicio de sesión, un menú te deja elegir el perfil y te marca el rec
 | 8 GB con 2 núcleos o disco pequeño | `lite` | lo esencial: PowerShell 7, PowerToys, Git, 7-Zip, KeePassXC, VLC, Claude Desktop |
 | menos de 8 GB | `base` | GuildaOS y la capa de privacidad, sin programas |
 
+El menú también ofrece `business` (un PC de trabajo: `standard` + Teams, Windows Update sin sorpresas) y
+`gaming` (`lite` + Steam). Piden 8 GB, como `standard`. El menú no los recomienda solo: depende del uso,
+no del hardware. Más en [rendimiento](rendimiento.md).
+
 Puedes elegir otro: si es más pesado que el recomendado, el menú avisa de que irá lento. Con `0` no se
 aplica ninguno, y puedes elegirlo después con:
 

@@ -6,6 +6,28 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Performance tools** (W11, [ADR-0022](docs/decisions/0022-performance-and-roles.md),
+  [guide](docs/user/en/performance.md)), from the `guilda` CLI, the assistant or
+  `provisioning/performance/Invoke-GuildaPerformance.ps1`:
+  - `guilda health`: a read-only report of boot time, startup apps, memory, disks, stability, crashes,
+    power and updates, with advice;
+  - `guilda startup`: turn startup apps off and on as Settings does, with a journal and `undo`;
+  - `guilda gamemode on|off`: High performance plan when the PC has it, OneDrive paused, chosen apps asked
+    to close; `off` restores them;
+  - `guilda bench`: frame times with PresentMon (pinned version, hash and signer), 1 % and 0.1 % lows,
+    compared with the previous run;
+  - `guilda gaming`: read-only hardware advice (driver age, the maker's app, hybrid graphics, memory
+    channels, power source, VBS explained).
+- Assistant tools `pc_health`, `startup_apps`, `startup_app_set`, `game_session`, `game_session_status`
+  and `gaming_advice` (also in the MCP server). The two that change something ask first.
+- Profiles `business` (standard + Teams, feature updates 30 days later), `gaming` (lite + Steam) and
+  `maintenance` (Storage Sense by policy, now in lite, standard and full). The first sign-in menu offers
+  six profiles.
+- `provisioning/local/Export-GuildaMachineProfile.ps1`: turns a PC's `winget export` into a local
+  package to set up other PCs the same way.
+
 ## [1.0.0-rc.2] - 2026-12-11
 
 Second release candidate. The rc.1 tag did not produce a release: the WinUI shell failed to publish.

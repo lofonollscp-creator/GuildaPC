@@ -27,6 +27,10 @@ At the first sign-in, a menu lets you choose the profile and marks the one sugge
 | 8 GB with 2 cores or a small disk | `lite` | the essentials: PowerShell 7, PowerToys, Git, 7-Zip, KeePassXC, VLC, Claude Desktop |
 | under 8 GB | `base` | GuildaOS and the privacy layer, no applications |
 
+The menu also offers `business` (a work PC: `standard` + Teams, Windows Update without surprises) and
+`gaming` (`lite` + Steam). They need 8 GB, like `standard`. The menu does not suggest them on its own: that
+depends on what the PC is for, not on its hardware. More in [performance](performance.md).
+
 You can choose another one. If it is heavier than the suggestion, the menu warns that it will be slow.
 With `0` nothing is applied; you can choose later with:
 

@@ -97,3 +97,9 @@ práctica. Linux = la edición Linux de GuildaOS (Ubuntu 26.04 + KDE Plasma) sal
 | Desempaquetar un archivo sin salir de la carpeta | comprobar cada ruta del zip (zip slip) | `tar` quita `/` y `..` por defecto | W10c |
 | Comprobar el hardware sin tocarlo | CIM/WMI, `Get-Tpm`, `Confirm-SecureBootUEFI`, `Get-SecureBootUEFI db` | `dmidecode`, `/sys/class/tpm`, `mokutil --sb-state`, `/proc/cpuinfo` | W10d |
 | Pasos en orden al primer inicio | un `.cmd` con `start "" /wait` (los FirstLogonCommands no se esperan) | `&&`, o unidades systemd con `After=` | W10d |
+| Cuánto tardó el arranque | evento 100 de Diagnostics-Performance | `systemd-analyze`, `systemd-analyze blame` | W11 |
+| Apps que arrancan con la sesión | claves `Run`, carpeta Inicio, `StartupApproved` | `~/.config/autostart/*.desktop` con `Hidden=true` | W11 |
+| Perfil de energía | `powercfg /setactive <GUID>` | `powerprofilesctl set performance`, `tuned-adm` | W11 |
+| Medir fotogramas | PresentMon (ETW) | MangoHud, `perf` | W11 |
+| Limpieza automática | Sensor de almacenamiento | `systemd-tmpfiles`, `fstrim.timer` | W11 |
+| Retrasar versiones nuevas del sistema | Windows Update para empresas (`DeferFeatureUpdates`) | quedarse en LTS, `apt-mark hold` | W11 |

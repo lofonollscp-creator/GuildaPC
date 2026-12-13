@@ -240,6 +240,19 @@ Decisions are in [ADR-0021](../decisions/0021-release-in-iso.md).
 | 82 | **The hardware check leaks the product key**, or changes the PC | It requests only the key's edition description (`-Property OA3xOriginalProductKeyDescription`); a test refuses any other OA3x property in the module. Every probe is a read (CIM, `Get-SecureBootUEFI`, `Win32_Tpm`, `Get-BitLockerVolume`). | Pester, review |
 | 83 | **The profile menu is used to elevate** a script a standard user changed | The menu runs from `%ProgramData%\GuildaOS\layer`, written by the builder, and applies only `base`, `lite`, `standard` or `full` (ValidateSet) through UAC, which the administrator sees. Whether a standard user can write into `layer` is checked in the VM. | Pester · ⏳ ACL in the VM |
 
+### W11: performance tools and profiles
+
+Decisions are in [ADR-0022](../decisions/0022-performance-and-roles.md).
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 84 | **"Optimizing" weakens the PC** (services, Defender, VBS, mitigations turned off) | The performance module has no code that stops services, kills processes or touches security, boot or update settings; the never-list tests scan it and the new profiles. VBS is only explained. | Pester, review |
+| 85 | **The startup journal is edited** in `%LOCALAPPDATA%` so that `undo` writes something else | Undo only writes a `StartupApproved` value: same key set, a name that must match a current entry, 12 bytes or removal. It cannot add a Run entry or a command. The journal is the user's own, like the values it restores. | Pester |
+| 86 | **A tampered PresentMon download** runs (possibly elevated) | Pinned version, SHA-256 and Authenticode signer (Intel Corporation); a mismatch deletes the file and stops. Downloaded per user, never bundled. | Pester · ⏳ signer in the VM |
+| 87 | **The assistant changes startup apps or the power plan** on prompt injection (app names come from the PC) | `startup_app_set` and `game_session` are T1: preview and the user's confirmation. Output of the read tools is marked untrusted. Arguments are checked (`check_value`: no leading `-`, no control characters, length). Windows Security entries are refused. | pytest, Pester |
+| 88 | **The game session closes an important process** | It only asks windows to close (`CloseMainWindow`), never kills, and a never-close list protects the shell, security and GuildaOS. | Pester |
+| 89 | **An exported package carries something unexpected** to other PCs | It lists winget ids only (pattern-checked), runs the local package checker, and the README asks the owner to review it before use. | Pester |
+
 ### Residual risks (final ISO)
 
 - The profile menu waits at the desktop for a choice. If it is closed, nothing is applied until it is
