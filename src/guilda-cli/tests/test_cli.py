@@ -435,3 +435,45 @@ def test_update_downloads_then_starts_the_elevated_updater(monkeypatch: pytest.M
     assert code == 0
     assert f"SHA-256 {'e' * 64} matches SHA256SUMS; build attestation not checked" in text
     assert started and started[0][started[0].index("-Components") + 1] == "Layer,Runtime"
+
+
+class FakePerformance:
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    def run(self, args: list[str]) -> int:
+        self.calls.append(args)
+        return 0
+
+
+@pytest.mark.parametrize(("argv", "expected"), [
+    (["health"], ["health"]),
+    (["health", "--json"], ["health", "-Json"]),
+    (["startup"], ["startup", "list"]),
+    (["startup", "disable", "Spotify"], ["startup", "disable", "-Name", "Spotify"]),
+    (["startup", "enable", "Vendor", "--location", "MachineRun"],
+     ["startup", "enable", "-Name", "Vendor", "-Location", "MachineRun"]),
+    (["startup", "undo", "--id", "ab12cd34"], ["startup", "undo", "-Id", "ab12cd34"]),
+    (["gamemode", "on"], ["gamemode", "on"]),
+    (["gamemode"], ["gamemode", "status"]),
+    (["bench", "--process", "game.exe", "--seconds", "30", "--label", "before"],
+     ["bench", "-ProcessName", "game.exe", "-Seconds", "30", "-Label", "before"]),
+    (["bench", "--list"], ["bench", "list"]),
+    (["gaming"], ["gaming"]),
+])
+def test_performance_commands_map_to_the_script(monkeypatch: pytest.MonkeyPatch, argv: list[str],
+                                                expected: list[str]) -> None:
+    fake = FakePerformance()
+    monkeypatch.setattr(cli, "open_performance", lambda: fake)
+    code, _ = call(*argv)
+    assert code == 0
+    assert fake.calls == [expected]
+
+
+@pytest.mark.parametrize("argv", [["startup", "disable"], ["startup", "disable", "--", "-Json"], ["bench"]])
+def test_performance_commands_refuse_missing_or_unsafe_values(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
+    fake = FakePerformance()
+    monkeypatch.setattr(cli, "open_performance", lambda: fake)
+    code, _ = call(*argv)
+    assert code == 2
+    assert fake.calls == []

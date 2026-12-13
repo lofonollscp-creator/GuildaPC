@@ -15,6 +15,7 @@ from guilda_core.session import Route, Session
 from guilda_core.tools.base import ToolRegistry
 from guilda_core.tools.builtin import builtin_tools
 from guilda_core.tools.local import LocalTools
+from guilda_core.tools.performance import performance_tools
 from guilda_core.tools.system import SystemTools
 from guilda_core.types import ProviderError
 from guilda_core.undo import UndoJournal
@@ -59,6 +60,10 @@ def create_session(config: CoreConfig, *, provider: str | None = None, model: st
     # Without tools (``guilda suggest``) the model can only answer: nothing it says is run.
     tools = ToolRegistry(builtin_tools(write_root=config.write_root, journal=journal or UndoJournal(), base=base)
                          if with_tools else [])
+    # W11: health, startup apps, gaming advice and the game session, when the GuildaOS layer is installed.
+    if with_tools:
+        for tool in performance_tools():
+            tools.add(tool)
     # Self-modification tools exist once the user created the repository ('guilda local init').
     local = open_local_repo(config)
     if with_tools and local.exists():

@@ -33,6 +33,7 @@ from guilda_core.runner import run_tool
 from guilda_core.tools.base import RiskTier, Tool, ToolRegistry
 from guilda_core.tools.builtin import builtin_tools
 from guilda_core.tools.local import LocalTools
+from guilda_core.tools.performance import performance_tools
 from guilda_core.tools.system import SystemTools
 from guilda_core.types import ToolUse
 from guilda_core.undo import UndoJournal
@@ -58,6 +59,8 @@ def build_tools(config: CoreConfig, *, base: Path | None = None, journal: UndoJo
                 privsvc: PrivSvcClient | None = None) -> tuple[ToolRegistry, Policy]:
     """The chat's tools and policy: the built-in tools, plus the system tools when GuildaPrivSvc answers."""
     tools = ToolRegistry(builtin_tools(write_root=config.write_root, journal=journal or UndoJournal(), base=base))
+    for tool in performance_tools():
+        tools.add(tool)
     client = privsvc or PrivSvcClient(origin=ORIGIN)
     privileged = client.available()
     local = open_local_repo(config)

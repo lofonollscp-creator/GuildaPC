@@ -15,6 +15,7 @@ from guilda_core import update as updater
 from guilda_core.app import create_session, open_local_repo, open_provider
 from guilda_core.config import UI_FRONTENDS, ConfigError, CoreConfig, default_paths, load_config, set_string
 from guilda_core.localrepo import LocalRepo, ensure_module_path
+from guilda_core.performance import Performance, PerformanceError, check_value
 from guilda_core.pricing import BUILTIN, FREE_PROVIDERS, PRICES_SOURCE, PRICES_VERIFIED_ON, Price, format_spend
 from guilda_core.privsvc import PrivSvcClient, PrivSvcError, format_build, format_plan
 from guilda_core.providers.base import available_providers
@@ -426,6 +427,48 @@ def cmd_update(config: CoreConfig, args: argparse.Namespace, out: TextIO) -> int
     return 0
 
 
+def open_performance() -> Performance:
+    """The installed performance script (replaced in tests)."""
+    return Performance()
+
+
+def performance_args(args: argparse.Namespace) -> list[str]:
+    """The Invoke-GuildaPerformance.ps1 arguments for one of the W11 commands (ADR-0022)."""
+    command = args.command
+    out: list[str] = [command]
+    if command == "startup":
+        out.append(args.action)
+        if args.action in ("disable", "enable"):
+            if not args.name:
+                raise ValueError(f"usage: guilda startup {args.action} NAME (see 'guilda startup list')")
+            out += ["-Name", check_value(args.name, "the app name")]
+        if args.location:
+            out += ["-Location", args.location]
+        if args.id:
+            out += ["-Id", check_value(args.id, "the id")]
+    elif command == "gamemode":
+        out.append(args.action)
+    elif command == "bench":
+        if args.list:
+            out.append("list")
+            if args.process:
+                out += ["-ProcessName", check_value(args.process, "the process name")]
+        else:
+            if not args.process:
+                raise ValueError("usage: guilda bench --process game.exe [--seconds 60] [--label before]")
+            out += ["-ProcessName", check_value(args.process, "the process name"), "-Seconds", str(args.seconds),
+                    "-Label", check_value(args.label, "the label")]
+    if getattr(args, "json", False):
+        out.append("-Json")
+    return out
+
+
+def cmd_performance(_: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
+    """health, startup, gamemode, bench and gaming: the installed script talks to the terminal directly."""
+    out.flush()
+    return open_performance().run(performance_args(args))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="guilda", description="GuildaOS assistant")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -479,6 +522,30 @@ def build_parser() -> argparse.ArgumentParser:
     upd.add_argument("--check", action="store_true", help="only say whether there is one (exit code 10 if so)")
     upd.add_argument("--yes", action="store_true", help="do not ask before downloading")
     upd.set_defaults(func=cmd_update)
+    health = sub.add_parser("health", help="read-only health report of this PC, with advice")
+    health.add_argument("--json", action="store_true")
+    health.set_defaults(func=cmd_performance)
+    startup = sub.add_parser("startup", help="the apps that start with Windows: list, disable, enable, undo")
+    startup.add_argument("action", nargs="?", default="list", choices=["list", "disable", "enable", "undo", "changes"])
+    startup.add_argument("name", nargs="?", help="disable/enable: the app name from 'guilda startup list'")
+    startup.add_argument("--location", choices=["UserRun", "MachineRun", "MachineRun32", "UserFolder", "CommonFolder"])
+    startup.add_argument("--id", help="undo: the change to undo (default: the last one)")
+    startup.add_argument("--json", action="store_true")
+    startup.set_defaults(func=cmd_performance)
+    gamemode = sub.add_parser("gamemode", help="game session: High performance plan, OneDrive paused (on, off, status)")
+    gamemode.add_argument("action", nargs="?", default="status", choices=["on", "off", "status"])
+    gamemode.add_argument("--json", action="store_true")
+    gamemode.set_defaults(func=cmd_performance)
+    bench = sub.add_parser("bench", help="measure a game's FPS and frame times with PresentMon")
+    bench.add_argument("--process", help="the game's process name, e.g. game.exe")
+    bench.add_argument("--seconds", type=int, default=60, choices=range(10, 601), metavar="10-600")
+    bench.add_argument("--label", default="run", help="a name for this run, e.g. before or after")
+    bench.add_argument("--list", action="store_true", help="show the saved measurements")
+    bench.add_argument("--json", action="store_true")
+    bench.set_defaults(func=cmd_performance)
+    gaming = sub.add_parser("gaming", help="read-only gaming advice: drivers, memory channels, power, graphics")
+    gaming.add_argument("--json", action="store_true")
+    gaming.set_defaults(func=cmd_performance)
     ui = sub.add_parser("ui", help="show or choose the chat window (winui or tauri)")
     ui.add_argument("action", choices=["show", "set"])
     ui.add_argument("frontend", nargs="?", choices=UI_FRONTENDS)
@@ -492,7 +559,8 @@ def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
     try:
         config = load_config()
         code: int = args.func(config, args, stream)
-    except (ConfigError, ProviderError, KeyError, LookupError, ValueError, updater.UpdateError) as exc:
+    except (ConfigError, ProviderError, KeyError, LookupError, ValueError, updater.UpdateError,
+            PerformanceError) as exc:
         sys.stderr.write(f"guilda: {exc}\n")
         return 2
     except KeyboardInterrupt:
