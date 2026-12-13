@@ -292,4 +292,76 @@ function Get-GuildaLocalPackage {
     @{ Name = $Name; Description = $data.Description; Version = $data.Version; Settings = @($settings); LegalNotices = @($notices); Overridden = @($overridden); OverrideDiff = @($diff) }
 }
 
-Export-ModuleMember -Function Test-GuildaLocalPackageName, Find-GuildaForbiddenCode, Test-GuildaLocalPackage, Get-GuildaLocalPackage
+# =================================================================================================
+# Export this PC as a local package (W11, ADR-0022): a role you set up once, applied on other PCs
+# =================================================================================================
+
+function Get-GuildaWinGetExportId {
+    <#
+    .SYNOPSIS
+        The package ids of the winget community source in a 'winget export' JSON file, sorted and unique.
+        Other sources (msstore) and ids that do not look like winget ids are left out.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][string]$Path)
+    $data = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
+    $ids = foreach ($src in @($data['Sources'])) {
+        if ("$($src['SourceDetails']['Name'])" -ne 'winget') { continue }
+        foreach ($p in @($src['Packages'])) {
+            $id = [string]$p['PackageIdentifier']
+            if ($id -match '^[A-Za-z0-9][A-Za-z0-9.+_-]{1,127}$') { $id }
+        }
+    }
+    @($ids | Sort-Object -Unique -Culture '')
+}
+
+function ConvertTo-GuildaMachinePackageText {
+    <#
+    .SYNOPSIS
+        The package.psd1 text of a local package that includes shipped profiles and installs a list of winget
+        packages. Ids already in the included profiles are left out, so the package holds only what this PC
+        added. Pure: no files are read or written.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^Guilda\.Local\.[A-Z][A-Za-z0-9]{1,39}$')][string]$Name,
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$PackageId,
+        [string[]]$Includes = @('standard'),
+        [string]$Description = 'Exported from a GuildaOS PC.',
+        [string]$ProfilesRoot = (Join-Path $PSScriptRoot '../profiles')
+    )
+    $shipped = @{}
+    foreach ($inc in $Includes) {
+        foreach ($s in (Get-GuildaProfile -Name $inc -ProfilesRoot $ProfilesRoot).Settings | Where-Object { $_.Type -eq 'WinGetPackage' }) { $shipped[$s.PackageId] = $true }
+    }
+    $prefix = 'local.' + $Name.Substring('Guilda.Local.'.Length).ToLowerInvariant() + '.'
+    $q = { param([string]$t) "'" + $t.Replace("'", "''") + "'" }
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('# SPDX-License-Identifier: GPL-3.0-or-later')
+    $lines.Add("# Made by Export-GuildaMachineProfile.ps1 on $((Get-Date).ToString('yyyy-MM-dd')). Edit it freely; check it with Test-GuildaLocalPackage.ps1.")
+    $lines.Add('@{')
+    $lines.Add("    Name        = $(& $q $Name)")
+    $lines.Add("    Version     = '1.0.0'")
+    $lines.Add("    Description = $(& $q ($Description.Substring(0, [math]::Min(500, $Description.Length))))")
+    $lines.Add("    Includes    = @($((@($Includes) | ForEach-Object { & $q $_ }) -join ', '))")
+    $lines.Add('    Settings    = @(')
+    $used = @{}
+    foreach ($id in @($PackageId | Sort-Object -Unique -Culture '')) {
+        if ($shipped.ContainsKey($id)) { continue }
+        $slug = ($id.ToLowerInvariant() -replace '[^a-z0-9.-]', '-').Trim('.-')
+        $settingId = ($prefix + 'app.' + $slug)
+        if ($settingId.Length -gt 80) { $settingId = $settingId.Substring(0, 80).TrimEnd('.-') }
+        if ($used.ContainsKey($settingId)) { continue }
+        $used[$settingId] = $true
+        $lines.Add("        @{ Id = $(& $q $settingId); Type = 'WinGetPackage'; PackageId = $(& $q $id); Scope = 'Any'")
+        $lines.Add("            Description = $(& $q "$id (installed on the PC this package was exported from).") }")
+    }
+    $lines.Add('    )')
+    $lines.Add('}')
+    ($lines -join "`n") + "`n"
+}
+
+Export-ModuleMember -Function Test-GuildaLocalPackageName, Find-GuildaForbiddenCode, Test-GuildaLocalPackage, Get-GuildaLocalPackage,
+    Get-GuildaWinGetExportId, ConvertTo-GuildaMachinePackageText

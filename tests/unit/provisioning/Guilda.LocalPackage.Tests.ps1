@@ -335,3 +335,39 @@ Describe 'PowerShellModule settings in the engine' {
             Should -Throw '*only local package modules*'
     }
 }
+
+Describe 'Export-GuildaMachineProfile (W11)' {
+    BeforeAll {
+        $script:ExportJson = Join-Path $TestDrive 'winget-export.json'
+        @{
+            Sources = @(
+                @{ SourceDetails = @{ Name = 'winget' }; Packages = @(
+                        @{ PackageIdentifier = 'Brave.Brave' }, @{ PackageIdentifier = 'Valve.Steam' }, @{ PackageIdentifier = 'Notepad++.Notepad++' },
+                        @{ PackageIdentifier = 'Valve.Steam' }, @{ PackageIdentifier = 'bad id;rm' }) }
+                @{ SourceDetails = @{ Name = 'msstore' }; Packages = @(@{ PackageIdentifier = '9NBLGGH4NNS1' }) }
+            )
+        } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ExportJson
+    }
+    It 'reads only winget ids, unique and sorted, and drops odd ones' {
+        Get-GuildaWinGetExportId -Path $ExportJson | Should -Be @('Brave.Brave', 'Notepad++.Notepad++', 'Valve.Steam')
+    }
+    It 'writes a package that leaves out what the included profile already installs, and passes the checks' {
+        $out = Join-Path $TestDrive 'repo'
+        $r = & (Join-Path $RepoRoot 'provisioning/local/Export-GuildaMachineProfile.ps1') -Name Oficina -Includes standard -WinGetExport $ExportJson -OutDirectory $out -Description 'Office PCs'
+        $r.Package | Should -Be 'Guilda.Local.Oficina'
+        $r.Applications | Should -Be 2
+        $text = Get-Content -Raw (Join-Path $out 'Guilda.Local.Oficina/package.psd1')
+        $text | Should -Not -BeLike "*PackageId = 'Brave.Brave'*"
+        $text | Should -BeLike "*Id = 'local.oficina.app.notepad--.notepad'*"
+        (Test-GuildaLocalPackage -Path (Join-Path $out 'Guilda.Local.Oficina') -Analyzer Skip).Ok | Should -BeTrue
+        $def = Get-GuildaLocalPackage -Name Guilda.Local.Oficina -LocalRoot $out -ProfilesRoot (Join-Path $RepoRoot 'provisioning/profiles') -Analyzer Skip
+        @($def.Settings.Id) | Should -Contain 'local.oficina.app.valve.steam'
+        @($def.Settings.Id) | Should -Contain 'web.brave'
+        { & (Join-Path $RepoRoot 'provisioning/local/Export-GuildaMachineProfile.ps1') -Name Oficina -WinGetExport $ExportJson -OutDirectory $out } | Should -Throw '*already exists*'
+    }
+    It '-WhatIf writes nothing' {
+        $out = Join-Path $TestDrive 'whatif'
+        $null = & (Join-Path $RepoRoot 'provisioning/local/Export-GuildaMachineProfile.ps1') -Name Casa -WinGetExport $ExportJson -OutDirectory $out -WhatIf 6>$null
+        Test-Path $out | Should -BeFalse
+    }
+}
