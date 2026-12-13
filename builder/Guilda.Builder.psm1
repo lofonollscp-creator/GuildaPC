@@ -557,7 +557,7 @@ function Get-GuildaFinalIsoParameter {
         [Parameter(Mandatory)][string]$PowerShellMsiPath,
         [Parameter(Mandatory)][string]$ReleaseBundlePath,
         [Parameter(Mandatory)][string]$PythonInstallerPath,
-        [ValidateSet('ask', 'base', 'lite', 'standard', 'full')][string]$ProfileName = 'ask',
+        [ValidateSet('ask', 'base', 'lite', 'standard', 'full', 'business', 'gaming')][string]$ProfileName = 'ask',
         [string]$UILanguage = 'es-ES',
         [string]$BuildId = "final-$($Target.ToLowerInvariant())-$(Get-Date -Format 'yyyyMMdd-HHmm')"
     )

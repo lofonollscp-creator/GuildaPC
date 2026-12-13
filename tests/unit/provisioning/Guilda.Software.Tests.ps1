@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.6.0' }
 
 # W2 software profiles (essentials, web, office, dev, full) against in-memory fakes of winget,
@@ -71,7 +71,7 @@ AfterAll {
 }
 
 Describe 'software profile definitions' {
-    It '<_> loads and validates' -ForEach @('essentials', 'web', 'office', 'dev', 'full', 'lite', 'standard') {
+    It '<_> loads and validates' -ForEach @('essentials', 'web', 'office', 'dev', 'full', 'lite', 'standard', 'maintenance', 'business', 'gaming') {
         $p = Get-GuildaProfile -Name $_ -ProfilesRoot $ProfilesRoot
         @($p.Settings).Count | Should -BeGreaterThan 0
     }
@@ -95,15 +95,35 @@ Describe 'software profile definitions' {
         foreach ($id in 'Brave.Brave', 'Google.Chrome', 'Microsoft.VisualStudioCode', 'Anthropic.Claude', 'Anthropic.ClaudeCode') { $pkgs | Should -Contain $id }
         ($p.Settings | Where-Object Type -EQ 'OfficeC2R').ProductId | Should -Be 'O365ProPlusRetail'
     }
-    It 'documents every setting for the didactic mode' {
-        foreach ($s in (Get-GuildaProfile -Name full -ProfilesRoot $ProfilesRoot).Settings) {
+    It 'business and gaming build on the others, and every role profile includes maintenance' {
+        $biz = Get-GuildaProfile -Name business -ProfilesRoot $ProfilesRoot
+        $ids = @($biz.Settings.Id)
+        foreach ($id in 'privacy.diagnostic-data', 'office.m365-apps', 'web.brave', 'maintenance.storage-sense', 'business.teams') { $ids | Should -Contain $id }
+        $wu = @($biz.Settings | Where-Object { $_.Type -eq 'Registry' -and $_.Path -eq 'SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' })
+        ($wu | Where-Object { $_.Name -eq 'DeferFeatureUpdatesPeriodInDays' }).Value | Should -Be 30
+        # One value per registry name: business must not fight base over the same setting.
+        $wu | Group-Object Name | Where-Object Count -GT 1 | Should -BeNullOrEmpty
+        foreach ($w in $wu) { $w.Editions | Should -Not -Contain 'Home' -Because 'Windows Update for Business needs Pro or higher' }
+        $game = @((Get-GuildaProfile -Name gaming -ProfilesRoot $ProfilesRoot).Settings)
+        ($game | Where-Object Id -EQ 'gaming.steam').PackageId | Should -Be 'Valve.Steam'
+        @($game | Where-Object { $_.Id -like 'office.*' -or $_.Id -like 'dev.*' }) | Should -HaveCount 0
+        foreach ($p in 'lite', 'standard', 'full', 'business', 'gaming') {
+            @((Get-GuildaProfile -Name $p -ProfilesRoot $ProfilesRoot).Settings.Id) | Should -Contain 'maintenance.storage-sense' -Because $p
+        }
+    }
+    It '<_> never sets the same registry value twice (included profiles must not fight)' -ForEach @('lite', 'standard', 'full', 'business', 'gaming') {
+        $reg = @((Get-GuildaProfile -Name $_ -ProfilesRoot $ProfilesRoot).Settings | Where-Object { $_.Type -eq 'Registry' })
+        $reg | Group-Object { "$($_.Hive)\$($_.Path)\$($_.Name)" } | Where-Object Count -GT 1 | ForEach-Object Name | Should -BeNullOrEmpty
+    }
+    It 'documents every setting for the didactic mode, in every role profile' {
+        foreach ($s in @('full', 'business', 'gaming') | ForEach-Object { (Get-GuildaProfile -Name $_ -ProfilesRoot $ProfilesRoot).Settings }) {
             $s.ContainsKey('Explain') | Should -BeTrue -Because $s.Id
             $s.ContainsKey('Linux') | Should -BeTrue -Because $s.Id
         }
     }
     It 'never touches the protections on the "never" list' {
         $forbidden = 'Windows Defender', 'DisableAntiSpyware', 'EnableLUA', 'SmartScreen', 'EnableFirewall', 'BitLocker', 'FVE', 'DeviceGuard', 'HypervisorEnforcedCodeIntegrity', 'WindowsUpdate\DisableWindowsUpdateAccess', 'NoAutoUpdate'
-        foreach ($s in (Get-GuildaProfile -Name full -ProfilesRoot $ProfilesRoot).Settings | Where-Object Type -EQ 'Registry') {
+        foreach ($s in @('full', 'business', 'gaming') | ForEach-Object { (Get-GuildaProfile -Name $_ -ProfilesRoot $ProfilesRoot).Settings } | Where-Object Type -EQ 'Registry') {
             foreach ($f in $forbidden) { "$($s.Path)\$($s.Name)".Contains($f, [StringComparison]::OrdinalIgnoreCase) | Should -BeFalse -Because "$($s.Id) must not touch $f" }
         }
     }

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.6.0' }
 
 # The read-only hardware check, the profile recommendation and the first sign-in profile menu, with
@@ -112,9 +112,9 @@ Describe 'Get-GuildaProfileRecommendation' {
 }
 
 Describe 'the profile menu' {
-    It 'offers base, lite, standard, full and none, each an existing profile' {
+    It 'offers base, lite, standard, full, business, gaming and none, each an existing profile' {
         $o = @(Get-GuildaProfileOption -Language es)
-        $o.Profile | Should -Be @('base', 'lite', 'standard', 'full', 'none')
+        $o.Profile | Should -Be @('base', 'lite', 'standard', 'full', 'business', 'gaming', 'none')
         foreach ($p in $o.Profile | Where-Object { $_ -ne 'none' }) { Test-Path (Join-Path $RepoRoot "provisioning/profiles/$p.psd1") | Should -BeTrue }
         foreach ($x in $o) { $x.Text | Should -Not -BeNullOrEmpty }
     }
@@ -123,6 +123,8 @@ Describe 'the profile menu' {
         @{ answer = '  '; expected = 'standard' }
         @{ answer = '4'; expected = 'full' }
         @{ answer = 'Lite'; expected = 'lite' }
+        @{ answer = '5'; expected = 'business' }
+        @{ answer = 'gaming'; expected = 'gaming' }
         @{ answer = '0'; expected = 'none' }
         @{ answer = '9'; expected = $null }
         @{ answer = 'pentest'; expected = $null }

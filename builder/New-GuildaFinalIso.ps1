@@ -35,7 +35,7 @@ param(
     [ValidatePattern('^[A-Za-z0-9 ()-]{3,64}$')][string]$ImageName = 'Windows 11 Pro',
     [ValidateSet('es-ES', 'ca-ES', 'en-US')][string]$UILanguage = 'es-ES',
     # ask: a menu at the first sign-in (suggests one from the hardware); or a fixed profile.
-    [Alias('Profile')][ValidateSet('ask', 'base', 'lite', 'standard', 'full')][string]$ProfileName = 'ask',
+    [Alias('Profile')][ValidateSet('ask', 'base', 'lite', 'standard', 'full', 'business', 'gaming')][string]$ProfileName = 'ask',
     # The GitHub repository (owner/repo) of the release; default: the 'origin' remote of this checkout.
     [ValidatePattern('^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$')][string]$Repository,
     # Take the bundle from this release workflow run's artifact instead of the release vX.Y.Z.

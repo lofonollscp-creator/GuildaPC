@@ -20,7 +20,7 @@
 param(
     [Parameter(ParameterSetName = 'Register', Mandatory)][switch]$Register,
     # Apply this profile without the menu.
-    [Parameter(ParameterSetName = 'Menu')][ValidateSet('base', 'lite', 'standard', 'full')][string]$ProfileName,
+    [Parameter(ParameterSetName = 'Menu')][ValidateSet('base', 'lite', 'standard', 'full', 'business', 'gaming')][string]$ProfileName,
     [ValidateSet('es', 'en')][string]$Language,
     [string]$ReportPath = (Join-Path ($env:ProgramData ?? [IO.Path]::GetTempPath()) 'GuildaOS\logs\hardware.json')
 )

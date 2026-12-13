@@ -127,6 +127,12 @@ $script:Options = @(
     @{ Key = '4'; Profile = 'full'; MinMemoryGB = 16
         es = 'full: standard + desarrollo (VS Code, Claude Code, lenguajes, WSL2, Hyper-V). Mejor con 16 GB.'
         en = 'full: standard + development (VS Code, Claude Code, languages, WSL2, Hyper-V). Best with 16 GB.' }
+    @{ Key = '5'; Profile = 'business'; MinMemoryGB = 8
+        es = 'business: standard + Teams y mantenimiento; las versiones nuevas de Windows llegan 30 días después.'
+        en = 'business: standard + Teams and maintenance; new Windows versions arrive 30 days later.' }
+    @{ Key = '6'; Profile = 'gaming'; MinMemoryGB = 8
+        es = 'gaming: lite + Steam (Epic, GOG y Discord opcionales); luego "guilda gaming" revisa la gráfica y los controladores.'
+        en = 'gaming: lite + Steam (Epic, GOG and Discord optional); then "guilda gaming" checks the graphics and drivers.' }
     @{ Key = '0'; Profile = 'none'; MinMemoryGB = 0
         es = 'Ninguno por ahora (podrás elegirlo más tarde).'
         en = 'None for now (you can choose later).' }
@@ -384,7 +390,7 @@ function Get-GuildaProfileRecommendation {
 
 function Resolve-GuildaProfileChoice {
     <#
-    The profile a menu answer selects: a key ('1'..'4', '0'), a profile name, or empty for the default.
+    The profile a menu answer selects: a key ('1'..'6', '0'), a profile name, or empty for the default.
     'none' when the person chose none; $null when the answer is not an option.
     #>
     [CmdletBinding()]
