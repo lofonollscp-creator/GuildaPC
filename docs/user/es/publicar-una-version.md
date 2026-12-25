@@ -59,7 +59,7 @@ También puedes lanzar el flujo a mano ("Run workflow"). Entonces compila el paq
 artefacto del flujo, sin crear versión.
 
 **Sin subir tú la etiqueta.** Las sesiones de la IA trabajan en ramas `claude/**` y no pueden subir
-etiquetas. Cuando una de ellas sube un cambio de versión (un cambio en `VERSION`), el flujo compila y prueba
+etiquetas. Cuando una de ellas sube un cambio de versión (un cambio en `VERSION`, o en el propio flujo), el flujo compila y prueba
 como arriba, crea la etiqueta `vVERSION` en ese commit con su propio token y deja el mismo borrador. Una
 etiqueta que ya existe nunca se mueve (el flujo falla) y una versión que ya existe no se toca. Tú sigues
 revisando el borrador y pulsando **Publish**.

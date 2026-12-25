@@ -59,7 +59,7 @@ You can also run the workflow by hand ("Run workflow"). It then builds and uploa
 artifact, without a release.
 
 **Without pushing a tag yourself.** The AI's sessions work on `claude/**` branches and cannot push tags. When
-one of them pushes a version bump (a change to `VERSION`), the workflow builds and tests as above, then
+one of them pushes a version bump (a change to `VERSION`, or to the workflow itself), the workflow builds and tests as above, then
 creates the tag `vVERSION` on that commit with its own token and makes the same draft. An existing tag is
 never moved (the run fails instead) and an existing release is left alone. You still review the draft and
 press **Publish**.
