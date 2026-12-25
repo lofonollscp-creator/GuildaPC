@@ -49,6 +49,11 @@ $script:Text = @{
         updateOld = 'Hace mucho: abre Windows Update (ms-settings:windowsupdate).'
         processList = '{0}.'
         unknown = 'No se pudo leer.'
+        backup = 'Copia de seguridad'
+        backupNone = 'No hay copia de seguridad configurada. Con un disco externo o una carpeta de red: guilda backup set E:\ y luego guilda backup run.'
+        backupDays = 'La última copia correcta es de hace {0} día(s).'
+        backupOld = 'Hace más de una semana: guilda backup run.'
+        backupNever = 'Hay destino configurado pero ninguna copia correcta todavía: guilda backup run.'
         gpu = 'Gráfica'; gpuDriver = 'Controlador de la gráfica'; memoryChannels = 'Canales de memoria'; powerSource = 'Alimentación'
         hybrid = 'Gráfica para cada juego'; vbs = 'Integridad de memoria (VBS/HVCI)'; vendorApp = 'App del fabricante'; gameMode = 'Modo de juego de Windows'
         gpuList = '{0}.'
@@ -99,6 +104,11 @@ $script:Text = @{
         updateOld = 'That is long ago: open Windows Update (ms-settings:windowsupdate).'
         processList = '{0}.'
         unknown = 'Could not be read.'
+        backup = 'Backup'
+        backupNone = 'No backup is set up. With an external drive or a network folder: guilda backup set E:\ then guilda backup run.'
+        backupDays = 'The last good backup is {0} day(s) old.'
+        backupOld = 'More than a week: guilda backup run.'
+        backupNever = 'A destination is set but there is no good backup yet: guilda backup run.'
         gpu = 'Graphics'; gpuDriver = 'Graphics driver'; memoryChannels = 'Memory channels'; powerSource = 'Power source'
         hybrid = 'Graphics for each game'; vbs = 'Memory integrity (VBS/HVCI)'; vendorApp = 'Vendor app'; gameMode = 'Windows Game Mode'
         gpuList = '{0}.'
@@ -151,12 +161,17 @@ function Get-GuildaPerformanceDataRoot {
 }
 
 function Read-GuildaJsonFile {
+    <# A JSON file as a hashtable, or -Default when it does not exist. #>
+    [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, $Default = $null)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $Default }
     Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
 }
 
 function Write-GuildaJsonFile {
+    <# Writes JSON atomically: a temporary file next to it, then a move. #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Internal helper; callers ask ShouldProcess.')]
+    [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Value)
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir -Force }
@@ -240,6 +255,22 @@ function Get-GuildaHealthInventory {
                 @{ Name = $_.Name; Location = $_.Location; Enabled = $_.Enabled }
             })
         TopProcesses    = $top
+        Backup          = Read-Probe { Get-GuildaBackupSummary }
+    }
+}
+
+function Get-GuildaBackupSummary {
+    <# What the health report needs from the backup files (Guilda.Backup.psm1 writes them): configured, age. #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([datetime]$Now = (Get-Date))
+    $root = Get-GuildaPerformanceDataRoot
+    $config = Read-GuildaJsonFile -Path (Join-Path $root 'backup.json') -Default @{}
+    $state = Read-GuildaJsonFile -Path (Join-Path $root 'backup-state.json') -Default @{}
+    $last = if ($state.ContainsKey('LastSuccess')) { [datetime]$state.LastSuccess } else { $null }
+    @{
+        Configured = [bool]($config.ContainsKey('Destination') -and $config.Destination)
+        AgeDays    = if ($last) { [math]::Floor(($Now.ToUniversalTime() - $last.ToUniversalTime()).TotalDays) } else { $null }
     }
 }
 
@@ -338,6 +369,14 @@ function Get-GuildaHealthCheck {
     if ($null -ne $inv['LastUpdateDays']) {
         if ($inv['LastUpdateDays'] -gt 45) { Add-Check 'updates' 'Warn' "$(Get-Msg 'updateDays' @($inv['LastUpdateDays'])) $(Get-Msg 'updateOld')" }
         else { Add-Check 'updates' 'Ok' (Get-Msg 'updateDays' @($inv['LastUpdateDays'])) }
+    }
+
+    if ($inv.ContainsKey('Backup') -and $inv['Backup']) {
+        $b = $inv['Backup']
+        if (-not $b.Configured) { Add-Check 'backup' 'Info' (Get-Msg 'backupNone') }
+        elseif ($null -eq $b.AgeDays) { Add-Check 'backup' 'Warn' (Get-Msg 'backupNever') }
+        elseif ($b.AgeDays -gt 7) { Add-Check 'backup' 'Warn' "$(Get-Msg 'backupDays' @($b.AgeDays)) $(Get-Msg 'backupOld')" }
+        else { Add-Check 'backup' 'Ok' (Get-Msg 'backupDays' @($b.AgeDays)) }
     }
 
     $top = @($inv['TopProcesses'] | Where-Object { $_ })
@@ -1047,8 +1086,8 @@ function Get-GuildaGamingAdvice {
     $out.ToArray()
 }
 
-Export-ModuleMember -Function Get-GuildaPerformanceText, Get-GuildaPerformanceLanguage, Get-GuildaPerformanceDataRoot,
-    Get-GuildaHealthInventory, Get-GuildaHealthCheck,
+Export-ModuleMember -Function Get-GuildaPerformanceText, Get-GuildaPerformanceLanguage, Get-GuildaPerformanceDataRoot, Read-GuildaJsonFile, Write-GuildaJsonFile,
+    Get-GuildaHealthInventory, Get-GuildaHealthCheck, Get-GuildaBackupSummary,
     Get-GuildaStartupLocation, Get-GuildaStartupEntry, Get-GuildaStartupApproved, Set-GuildaStartupApproved, Test-GuildaIsAdmin,
     Test-GuildaStartupEnabled, ConvertTo-GuildaStartupApproved, Get-GuildaStartupItem, Get-GuildaStartupJournalPath, Set-GuildaStartupItem,
     Get-GuildaStartupChange, Undo-GuildaStartupChange,

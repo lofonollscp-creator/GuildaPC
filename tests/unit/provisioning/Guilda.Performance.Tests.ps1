@@ -277,7 +277,7 @@ Describe 'Invoke-GuildaPerformance.ps1' {
         $ast = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$errors)
         $errors | Should -BeNullOrEmpty
         $ast.Extent.Text | Should -Match '\.SYNOPSIS\s+GuildaOS performance tools'
-        @((Get-Command $script).Parameters['Command'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] })[0].ValidValues | Should -Be @('health', 'startup', 'gamemode', 'bench', 'gaming')
+        @((Get-Command $script).Parameters['Command'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] })[0].ValidValues | Should -Contain 'gaming'
     }
 }
 

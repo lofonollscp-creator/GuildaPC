@@ -1,8 +1,8 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 <#
 .SYNOPSIS
-    GuildaOS performance tools in one command (ADR-0022): health report, startup apps, game session,
-    frame-time benchmark and gaming advice. 'guilda health', 'guilda startup', 'guilda gamemode',
+    GuildaOS performance tools in one command (ADR-0022, ADR-0023): health report, startup apps, game session,
+    frame-time benchmark and gaming advice; security audit, backup, app updates, weekly check, reports, network, local AI. 'guilda health', 'guilda startup', 'guilda gamemode',
     'guilda bench' and 'guilda gaming' run this script.
 .DESCRIPTION
     health              read-only report: boot time, startup apps, memory, disks, crashes, power, updates.
@@ -16,6 +16,18 @@
                         records frame times with PresentMon and compares with the previous run.
     bench list          the saved measurements.
     gaming              read-only advice: drivers, memory channels, power, hybrid graphics, VBS.
+    security            read-only audit: antivirus, firewall, BitLocker, Secure Boot, TPM, VBS, UAC, accounts.
+    backup set|run|restore|status
+                        copies your folders to a drive or network folder (never deletes there), checks
+                        the copy, restores without overwriting.
+    apps list|update|hold|release|setup
+                        winget app updates with a preview; held apps are never updated.
+    check [-Notify]     every read-only report; with -Notify, a notification if something needs a look.
+    schedule on|off|status
+                        the weekly check (Mondays 10:00, as you, not elevated).
+    report [-OutDirectory]  this PC's report as JSON; fleet <folder> makes one HTML page of many.
+    net ping|dns        latency, jitter and loss; encrypted DNS (-Provider cloudflare|quad9|google|reset).
+    ai                  which local Ollama models fit this PC.
     -Json prints JSON instead of text (used by the assistant and the CLI).
 .EXAMPLE
     .\provisioning\performance\Invoke-GuildaPerformance.ps1 health
@@ -28,14 +40,24 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '', Justification = 'The module functions it calls ask ShouldProcess; -WhatIf is passed to them.')]
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('health', 'startup', 'gamemode', 'bench', 'gaming')][string]$Command,
-    [Parameter(Position = 1)][ValidateSet('list', 'disable', 'enable', 'undo', 'changes', 'on', 'off', 'status', 'run')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('health', 'startup', 'gamemode', 'bench', 'gaming', 'security', 'backup', 'apps', 'check', 'schedule', 'report', 'fleet', 'net', 'ai')][string]$Command,
+    [Parameter(Position = 1)][ValidateSet('list', 'disable', 'enable', 'undo', 'changes', 'on', 'off', 'status', 'run', 'set', 'restore', 'update', 'hold', 'release', 'setup', 'ping', 'dns', 'suggest')][string]$Action,
     [Parameter(Position = 2)][string]$Name,
     [ValidateSet('UserRun', 'MachineRun', 'MachineRun32', 'UserFolder', 'CommonFolder')][string]$Location,
     [ValidatePattern('^[0-9a-f]{8}$')][string]$Id,
     [string]$ProcessName,
     [ValidateRange(10, 600)][int]$Seconds = 60,
     [ValidatePattern('^[A-Za-z0-9._-]{1,40}$')][string]$Label = 'run',
+    [string]$Destination,
+    [string[]]$Folders,
+    [string]$To,
+    [switch]$All,
+    [ValidateSet('cloudflare', 'quad9', 'google', 'reset', 'status')][string]$Provider = 'status',
+    [string[]]$Target,
+    [ValidateRange(4, 100)][int]$Count = 20,
+    [string]$OutDirectory,
+    [string]$OutFile,
+    [switch]$Notify,
     [ValidateSet('es', 'en')][string]$Language,
     [switch]$Json
 )
@@ -43,6 +65,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Guilda.Performance.psm1') -Force
+foreach ($m in 'Guilda.Security', 'Guilda.Backup', 'Guilda.Apps', 'Guilda.Fleet', 'Guilda.Network', 'Guilda.LocalAI') {
+    Import-Module (Join-Path $PSScriptRoot "$m.psm1") -Force
+}
 if (-not $Language) { $Language = Get-GuildaPerformanceLanguage }
 $es = $Language -eq 'es'
 $colour = @{ Ok = 'Green'; Info = 'Cyan'; Warn = 'Yellow'; Fail = 'Red' }
@@ -51,7 +76,11 @@ function Write-Check([object[]]$Checks) {
     foreach ($c in $Checks) {
         Write-Host ('{0,-5} ' -f $c.Status) -ForegroundColor $colour[$c.Status] -NoNewline
         Write-Host "$($c.Title): $($c.Detail)"
+        if ($c.PSObject.Properties['Command'] -and $c.Command -and $c.Status -ne 'Ok') { Write-Host "      > $($c.Command)" -ForegroundColor DarkGray }
     }
+}
+function Get-SafeAppUpdateCount {
+    try { if (Test-GuildaWinGetModule) { @(Get-GuildaAppUpdate | Where-Object { -not $_.Held }).Count } else { $null } } catch { $null }
 }
 function Out-Result($Value) {
     if ($Json) { ConvertTo-Json -InputObject $Value -Depth 6 } else { $Value }
@@ -132,5 +161,129 @@ switch ($Command) {
         $advice = @(Get-GuildaGamingAdvice -Inventory (Get-GuildaGamingInventory) -Language $Language)
         if ($Json) { return (Out-Result $advice) }
         Write-Check $advice
+    }
+    'security' {
+        $checks = @(Get-GuildaSecurityCheck -Inventory (Get-GuildaSecurityInventory) -Language $Language)
+        if ($Json) { return (Out-Result $checks) }
+        Write-Check $checks
+        Write-Host ''
+        Write-Host $(if ($es) { 'Solo lectura: nada de esto ha cambiado el PC. Como administrador se ven BitLocker, el arranque seguro y el TPM.' } else { 'Read-only: none of this changed the PC. BitLocker, Secure Boot and the TPM are visible when elevated.' })
+    }
+    'backup' {
+        switch ($(if ($Action) { $Action } else { 'status' })) {
+            'set' {
+                $dest = if ($Destination) { $Destination } elseif ($Name) { $Name } else { throw 'Give the destination: backup set E:\ (or a network folder).' }
+                $p = @{ Destination = $dest }; if ($Folders) { $p.Folders = $Folders }
+                Out-Result (Set-GuildaBackupConfig @p -WhatIf:$WhatIfPreference)
+            }
+            'run' {
+                $r = Invoke-GuildaBackup -WhatIf:$WhatIfPreference
+                if ($Json -or -not $r) { return (Out-Result $r) }
+                foreach ($f in $r.Folders) { Write-Host ('{0,-10} {1}  ->  {2}' -f $f.Status, $f.Source, $f.Target) -ForegroundColor $(if ($f.Status -in 'Verified', 'Copied') { 'Green' } elseif ($f.Status -eq 'Missing') { 'DarkGray' } else { 'Yellow' }) }
+                Write-Host $(if ($r.Ok) { if ($es) { 'Copia terminada. Nada se ha borrado en el destino.' } else { 'Backup finished. Nothing was deleted at the destination.' } } else { if ($es) { "Algo ha fallado: mira el registro $($r.Log)" } else { "Something failed: see the log $($r.Log)" } })
+            }
+            'restore' {
+                $folder = if ($Name) { $Name } else { throw 'Which folder? backup restore Documents' }
+                $p = @{ Folder = $folder }; if ($To) { $p.To = $To }
+                $r = Restore-GuildaBackup @p -WhatIf:$WhatIfPreference
+                if ($Json -or -not $r) { return (Out-Result $r) }
+                Write-Host $(if ($es) { "Restaurado en $($r.To). Ningún archivo se ha sobrescrito." } else { "Restored into $($r.To). No file was overwritten." })
+            }
+            'status' { Out-Result (Get-GuildaBackupStatus) }
+            default { throw 'backup takes set, run, restore or status.' }
+        }
+    }
+    'apps' {
+        switch ($(if ($Action) { $Action } else { 'list' })) {
+            'list' {
+                $u = Get-GuildaAppUpdate
+                if ($Json) { return (Out-Result $u) }
+                if (-not $u.Count) { Write-Host $(if ($es) { 'Todas las apps de winget están al día.' } else { 'Every winget app is up to date.' }); return }
+                foreach ($a in $u) { Write-Host ('{0,-40} {1} -> {2}{3}' -f $a.Name, $a.Installed, $a.Available, $(if ($a.Held) { if ($es) { '  [retenida]' } else { '  [held]' } })) }
+                Write-Host $(if ($es) { 'Para actualizar: guilda apps update --all (o una: guilda apps update <id>).' } else { 'To update: guilda apps update --all (or one: guilda apps update <id>).' })
+            }
+            'update' {
+                $p = @{}; if ($All) { $p.All = $true } elseif ($Name) { $p.Id = @($Name) } else { throw 'apps update <id> or apps update -All.' }
+                $r = Update-GuildaApp @p -WhatIf:$WhatIfPreference
+                if ($Json) { return (Out-Result $r) }
+                foreach ($a in $r) { Write-Host ('{0,-6} {1} {2} -> {3}' -f $(if ($a.Ok) { 'Ok' } else { 'Error' }), $a.Name, $a.From, $a.To) -ForegroundColor $(if ($a.Ok) { 'Green' } else { 'Yellow' }) }
+            }
+            { $_ -in 'hold', 'release' } {
+                if (-not $Name) { throw "apps $_ <id>" }
+                Out-Result (Set-GuildaAppHold -Id $Name -Held ($_ -eq 'hold') -WhatIf:$WhatIfPreference)
+            }
+            'setup' { Install-GuildaWinGetModule -WhatIf:$WhatIfPreference }
+            default { throw 'apps takes list, update, hold, release or setup.' }
+        }
+    }
+    'check' {
+        # The weekly check: every read-only report, a notification only if something needs a look.
+        $health = @(try { Get-GuildaHealthCheck -Inventory (Get-GuildaHealthInventory) -Language $Language } catch { @() })
+        $security = @(try { Get-GuildaSecurityCheck -Inventory (Get-GuildaSecurityInventory) -Language $Language } catch { @() })
+        $updates = Get-SafeAppUpdateCount
+        $summary = Get-GuildaWeeklyCheckSummary -Health $health -Security $security -AppUpdates ([int]($updates ?? 0)) -Language $Language
+        Write-GuildaJsonFile -Path (Join-Path (Get-GuildaPerformanceDataRoot) 'weekly-check.json') -Value @{ At = (Get-Date).ToUniversalTime().ToString('o'); Items = $summary.Items }
+        if ($Notify -and $summary.Notify) { Show-GuildaNotification -Title $summary.Title -Body $summary.Body }
+        Out-Result $summary
+    }
+    'schedule' {
+        switch ($(if ($Action) { $Action } else { 'status' })) {
+            'on' { Enable-GuildaWeeklyCheck -ScriptPath $PSCommandPath -WhatIf:$WhatIfPreference; if (-not $Json) { Write-Host $(if ($es) { 'Comprobación semanal activada: los lunes a las 10:00 (o al encender). Solo avisa; no cambia nada.' } else { 'Weekly check on: Mondays at 10:00 (or at the next start). It only notifies; it changes nothing.' }) } }
+            'off' { Disable-GuildaWeeklyCheck -WhatIf:$WhatIfPreference }
+            'status' { Out-Result (Get-GuildaWeeklyCheckStatus) }
+            default { throw 'schedule takes on, off or status.' }
+        }
+    }
+    'report' {
+        $p = @{
+            Health     = @(try { Get-GuildaHealthCheck -Inventory (Get-GuildaHealthInventory) -Language $Language } catch { @() })
+            Security   = @(try { Get-GuildaSecurityCheck -Inventory (Get-GuildaSecurityInventory) -Language $Language } catch { @() })
+            Backup     = (Get-GuildaBackupSummary)
+            AppUpdates = (Get-SafeAppUpdateCount)
+            Language   = $Language
+        }
+        if ($OutDirectory) { $p.OutDirectory = $OutDirectory }
+        $r = New-GuildaPcReport @p -WhatIf:$WhatIfPreference
+        if ($Json -or -not $r) { return (Out-Result $(if ($r) { $r.Path })) }
+        Write-Host $(if ($es) { "Informe guardado en $($r.Path)" } else { "Report saved to $($r.Path)" })
+    }
+    'fleet' {
+        $folder = if ($OutDirectory) { $OutDirectory } elseif ($Name) { $Name } else { throw 'Give the folder with the reports: fleet \\server\reports' }
+        $p = @{ Folder = $folder; Language = $Language }; if ($OutFile) { $p.OutFile = $OutFile }
+        $r = New-GuildaFleetReport @p -WhatIf:$WhatIfPreference
+        if ($Json -or -not $r) { return (Out-Result $r) }
+        Write-Host $(if ($es) { "Página con $($r.Pcs) PC(s): $($r.Path)" } else { "Page with $($r.Pcs) PC(s): $($r.Path)" })
+        if ($r.Skipped.Count) { Write-Host (($r.Skipped) -join "`n") -ForegroundColor Yellow }
+    }
+    'net' {
+        switch ($(if ($Action) { $Action } else { 'ping' })) {
+            'ping' {
+                $p = @{ Count = $Count }; if ($Target) { $p.Target = $Target } elseif ($Name) { $p.Target = @($Name) }
+                $r = Measure-GuildaNetwork @p
+                if ($Json) { return (Out-Result $r) }
+                Write-Host $(if ($es) { "Conexión: $($r.Connection ?? '?')" } else { "Connection: $($r.Connection ?? '?')" })
+                foreach ($x in $r.Results) {
+                    Write-Host ('{0,-5} ' -f $x.Status) -ForegroundColor $colour[$x.Status] -NoNewline
+                    Write-Host ('{0,-28} {1} ms ({2}-{3}), jitter {4} ms, {5} % {6}' -f $x.Target, $x.AvgMs, $x.MinMs, $x.MaxMs, $x.JitterMs, $x.LossPct, $(if ($es) { 'perdidos' } else { 'lost' }))
+                }
+                if ($r.Connection -eq 'WiFi') { Write-Host $(if ($es) { 'Vas por Wi-Fi: para jugar o en videollamadas, un cable da menos latencia y menos jitter.' } else { 'You are on Wi-Fi: for games and video calls, a cable gives lower latency and jitter.' }) }
+            }
+            'dns' {
+                switch ($Provider) {
+                    'status' { Out-Result (Get-GuildaEncryptedDnsStatus) }
+                    'reset' { Out-Result (Reset-GuildaEncryptedDns -WhatIf:$WhatIfPreference) }
+                    default { Out-Result (Set-GuildaEncryptedDns -Provider $Provider -WhatIf:$WhatIfPreference) }
+                }
+            }
+            default { throw 'net takes ping or dns.' }
+        }
+    }
+    'ai' {
+        $hw = Get-GuildaAiHardware
+        $advice = Get-GuildaAiModelAdvice -VramGB $hw.VramGB -RamGB ([double]($hw.RamGB ?? 0)) -Language $Language
+        if ($Json) { return (Out-Result ([ordered]@{ Hardware = $hw; Advice = $advice })) }
+        Write-Host $advice.Summary
+        foreach ($m in $advice.Models) { Write-Host ('  {0,-14} {1,-5} ~{2} GB  {3}' -f $m.Model, $m.Params, $m.NeedGB, $m.Note) }
+        if ($advice.Next.Count) { Write-Host ''; $advice.Next | ForEach-Object { Write-Host "  > $_" -ForegroundColor DarkGray } }
     }
 }
