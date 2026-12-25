@@ -165,6 +165,7 @@ function Set-GuildaEncryptedDns {
     .EXAMPLE
         Set-GuildaEncryptedDns -Provider quad9
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'DNS is not a plural.')]
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]
     param([Parameter(Mandatory)][ValidateSet('cloudflare', 'quad9', 'google')][string]$Provider)
@@ -193,6 +194,7 @@ function Set-GuildaEncryptedDns {
 
 function Reset-GuildaEncryptedDns {
     <# Puts back the DNS servers and DoH entries saved by the first Set-GuildaEncryptedDns. #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'DNS is not a plural.')]
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]
     param()

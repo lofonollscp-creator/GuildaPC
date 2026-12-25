@@ -58,6 +58,7 @@ function New-GuildaPcReport {
     $pick = { param($c) @($c | Where-Object { $_ } | ForEach-Object { [ordered]@{ Id = [string]$_.Id; Title = [string]$_.Title; Status = [string]$_.Status; Detail = [string]$_.Detail } }) }
     $report = [ordered]@{
         Format     = 'guildaos.pc-report/1'
+        Language   = $Language
         At         = (Get-Date).ToUniversalTime().ToString('o')
         Pc         = $Inventory
         Health     = & $pick $Health
@@ -109,7 +110,7 @@ function ConvertTo-GuildaFleetHtml {
     $es = $Language -eq 'es'
     $h = { param($v) [Net.WebUtility]::HtmlEncode([string]$v) }
     function Get-Field($Table, [string]$Name) { if ($Table -is [System.Collections.IDictionary] -and $Table.Contains($Name)) { $Table[$Name] } else { $null } }
-    function Get-Checks($Report, [string]$Name) { @((Get-Field $Report $Name) | Where-Object { $_ -is [System.Collections.IDictionary] }) }
+    function Get-CheckList($Report, [string]$Name) { @((Get-Field $Report $Name) | Where-Object { $_ -is [System.Collections.IDictionary] }) }
     $statusClass = @{ Ok = 'ok'; Info = 'info'; Warn = 'warn' }
 
     $rows = [Text.StringBuilder]::new()
@@ -117,7 +118,7 @@ function ConvertTo-GuildaFleetHtml {
     $sorted = @($Reports | Sort-Object { [string](Get-Field (Get-Field $_ 'Pc') 'Computer') })
     foreach ($r in $sorted) {
         $pc = Get-Field $r 'Pc'
-        $checks = @(Get-Checks $r 'Health') + @(Get-Checks $r 'Security')
+        $checks = @(Get-CheckList $r 'Health') + @(Get-CheckList $r 'Security')
         $warn = @($checks | Where-Object { (Get-Field $_ 'Status') -eq 'Warn' })
         $at = try { [datetime](Get-Field $r 'At') } catch { $null }
         $age = if ($at) { [math]::Floor(($Now.ToUniversalTime() - $at.ToUniversalTime()).TotalDays) } else { $null }

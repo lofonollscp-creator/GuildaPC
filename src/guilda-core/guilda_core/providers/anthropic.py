@@ -134,7 +134,8 @@ class AnthropicProvider:
         detail = ""
         details = final.stop_details if stop == "refusal" else None
         if details is not None:
-            detail = f"{details.category}: {details.explanation}"
+            # Only refusal details carry these; newer SDKs type stop_details as a union of every kind.
+            detail = f"{getattr(details, 'category', '')}: {getattr(details, 'explanation', '')}"
         message = Message("assistant", blocks, provider=self.name, native=native)
         yield Completed(message=message, stop_reason=stop, usage=usage, detail=detail)
 
