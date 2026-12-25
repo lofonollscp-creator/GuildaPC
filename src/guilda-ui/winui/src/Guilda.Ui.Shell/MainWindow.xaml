@@ -88,6 +88,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ComboBox x:Name="ProviderBox" MinWidth="160" PlaceholderText="Provider"
                       ToolTipService.ToolTip="Provider for new chats" SelectionChanged="Provider_SelectionChanged" />
@@ -112,7 +113,9 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
-            <Button Grid.Column="4" Content="Hide" Click="Hide_Click" ToolTipService.ToolTip="Hide (Esc)" />
+            <Button x:Name="PcButton" Grid.Column="4" Content="PC" Click="Pc_Click"
+                    ToolTipService.ToolTip="This PC: health, startup apps and the game session" />
+            <Button Grid.Column="5" Content="Hide" Click="Hide_Click" ToolTipService.ToolTip="Hide (Esc)" />
         </Grid>
 
         <ListView x:Name="ItemsList" Grid.Row="1" SelectionMode="None"

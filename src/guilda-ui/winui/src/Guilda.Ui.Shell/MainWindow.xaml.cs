@@ -16,6 +16,8 @@ public sealed partial class MainWindow : Window
     private bool _quitting;
     private string? _provider;
     private bool _filling;
+    private readonly PerformanceRunner? _performance = PerformanceRunner.FindInstalled();
+    private PerformanceWindow? _performanceWindow;
 
     public MainWindow()
     {
@@ -37,6 +39,8 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
         };
         Root.KeyboardAccelerators.Add(escape);
+        // Without the installed performance tools (ADR-0022) there is nothing for the PC panel to show.
+        PcButton.Visibility = _performance is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     public ChatViewModel? ViewModel { get; private set; }
@@ -66,6 +70,7 @@ public sealed partial class MainWindow : Window
     public void Quit()
     {
         _quitting = true;
+        _performanceWindow?.Quit();
         Close();
     }
 
@@ -362,4 +367,14 @@ public sealed partial class MainWindow : Window
     }
 
     private void Hide_Click(object sender, RoutedEventArgs e) => AppWindow.Hide();
+
+    private async void Pc_Click(object sender, RoutedEventArgs e)
+    {
+        if (_performance is null)
+        {
+            return;
+        }
+        _performanceWindow ??= new PerformanceWindow(_performance);
+        await _performanceWindow.ShowAndRefreshAsync().ConfigureAwait(true);
+    }
 }
