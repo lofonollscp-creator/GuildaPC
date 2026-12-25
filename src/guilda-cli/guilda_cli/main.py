@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import getpass
+import re
 import sys
 from datetime import UTC, datetime
 from typing import Any, TextIO
@@ -458,13 +459,85 @@ def performance_args(args: argparse.Namespace) -> list[str]:
                 raise ValueError("usage: guilda bench --process game.exe [--seconds 60] [--label before]")
             out += ["-ProcessName", check_value(args.process, "the process name"), "-Seconds", str(args.seconds),
                     "-Label", check_value(args.label, "the label")]
+    elif command == "backup":
+        out.append(args.action)
+        if args.action == "set":
+            if not args.target:
+                raise ValueError("usage: guilda backup set E:\\ (an external drive or a network folder)")
+            out += ["-Destination", check_value(args.target, "the destination")]
+            if args.folder:
+                out += ["-Folders", _join_list(args.folder, "a folder")]
+        elif args.action == "restore":
+            if not args.target:
+                raise ValueError("usage: guilda backup restore Documents [--to FOLDER]")
+            out += ["-Name", check_value(args.target, "the folder name")]
+            if args.to:
+                out += ["-To", check_value(args.to, "the target folder")]
+    elif command == "apps":
+        out.append(args.action)
+        if args.action in ("update", "hold", "release"):
+            if args.all and args.action == "update":
+                out.append("-All")
+            elif args.target:
+                out += ["-Name", check_value(args.target, "the winget id")]
+            else:
+                hint = " (or --all)" if args.action == "update" else ""
+                raise ValueError(f"usage: guilda apps {args.action} ID{hint}")
+    elif command == "check":
+        if args.notify:
+            out.append("-Notify")
+    elif command == "schedule":
+        out.append(args.action)
+    elif command == "report":
+        if args.out:
+            out += ["-OutDirectory", check_value(args.out, "the folder")]
+    elif command == "fleet":
+        out += ["-OutDirectory", check_value(args.folder, "the folder")]
+        if args.out:
+            out += ["-OutFile", check_value(args.out, "the output file")]
+    elif command == "net":
+        out.append(args.action)
+        if args.action == "ping":
+            if args.targets:
+                out += ["-Target", _join_list(args.targets, "a host")]
+            out += ["-Count", str(args.count)]
+        else:
+            out += ["-Provider", args.provider]
     if getattr(args, "json", False):
         out.append("-Json")
     return out
 
 
+def _join_list(values: list[str], what: str) -> str:
+    """A list for the script, comma-separated ('pwsh -File' cannot pass arrays)."""
+    checked = [check_value(v, what) for v in values]
+    if any("," in v for v in checked):
+        raise ValueError(f"{what} cannot contain a comma")
+    return ",".join(checked)
+
+
+MODEL_NAME = re.compile(r"^[a-z0-9][a-z0-9._:/-]{0,99}$")
+
+
+def cmd_ai(_: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
+    """'guilda ai': which Ollama models fit this PC; 'guilda ai use MODEL': the assistant uses it."""
+    if args.action == "suggest":
+        out.flush()
+        return open_performance().run(["ai"] + (["-Json"] if args.json else []))
+    if not args.model or not MODEL_NAME.match(args.model):
+        raise ValueError("usage: guilda ai use MODEL [--default], e.g. guilda ai use llama3.1:8b --default")
+    path = default_paths()[1]  # the user's own core.toml
+    set_string(path, "providers.ollama", "model", args.model)
+    out.write(f"providers.ollama.model = {args.model} in {path}\n")
+    if args.default:
+        set_string(path, "assistant", "provider", "ollama")
+        out.write("assistant.provider = ollama: the assistant now runs on this PC, with no key.\n")
+    out.write(f"If you have not downloaded it yet: ollama pull {args.model}\n")
+    return 0
+
+
 def cmd_performance(_: CoreConfig, args: argparse.Namespace, out: TextIO) -> int:
-    """health, startup, gamemode, bench and gaming: the installed script talks to the terminal directly."""
+    """The W11/W12 PC tools: the installed script talks to the terminal directly."""
     out.flush()
     return open_performance().run(performance_args(args))
 
@@ -546,6 +619,53 @@ def build_parser() -> argparse.ArgumentParser:
     gaming = sub.add_parser("gaming", help="read-only gaming advice: drivers, memory channels, power, graphics")
     gaming.add_argument("--json", action="store_true")
     gaming.set_defaults(func=cmd_performance)
+    security = sub.add_parser("security", help="read-only security audit: antivirus, firewall, BitLocker, accounts")
+    security.add_argument("--json", action="store_true")
+    security.set_defaults(func=cmd_performance)
+    backup = sub.add_parser("backup", help="back up your folders to a drive or network folder (set, run, restore)")
+    backup.add_argument("action", nargs="?", default="status", choices=["set", "run", "restore", "status"])
+    backup.add_argument("target", nargs="?", help="set: the destination; restore: the folder name (e.g. Documents)")
+    backup.add_argument("--folder", action="append", help="set: a folder to back up (repeat it; default: user folders)")
+    backup.add_argument("--to", help="restore: an existing folder to add the missing files to")
+    backup.add_argument("--json", action="store_true")
+    backup.set_defaults(func=cmd_performance)
+    apps = sub.add_parser("apps", help="app updates with winget (list, update, hold, release, setup)")
+    apps.add_argument("action", nargs="?", default="list", choices=["list", "update", "hold", "release", "setup"])
+    apps.add_argument("target", nargs="?", help="the winget id, e.g. Mozilla.Firefox")
+    apps.add_argument("--all", action="store_true", help="update: every app that is not held")
+    apps.add_argument("--json", action="store_true")
+    apps.set_defaults(func=cmd_performance)
+    check = sub.add_parser("check", help="run every read-only report; --notify shows a notification if needed")
+    check.add_argument("--notify", action="store_true")
+    check.add_argument("--json", action="store_true")
+    check.set_defaults(func=cmd_performance)
+    schedule = sub.add_parser("schedule", help="the weekly check (on, off, status): notifies, changes nothing")
+    schedule.add_argument("action", nargs="?", default="status", choices=["on", "off", "status"])
+    schedule.add_argument("--json", action="store_true")
+    schedule.set_defaults(func=cmd_performance)
+    report = sub.add_parser("report", help="write this PC's report (JSON) for 'guilda fleet'")
+    report.add_argument("--out", help="the folder, e.g. a shared folder of the office")
+    report.add_argument("--json", action="store_true")
+    report.set_defaults(func=cmd_performance)
+    fleet = sub.add_parser("fleet", help="one HTML page from the reports of several PCs")
+    fleet.add_argument("folder", help="the folder with the reports")
+    fleet.add_argument("--out", help="the HTML file (default: fleet.html in the folder)")
+    fleet.add_argument("--json", action="store_true")
+    fleet.set_defaults(func=cmd_performance)
+    net = sub.add_parser("net", help="network: latency and jitter (ping), encrypted DNS (dns)")
+    net.add_argument("action", nargs="?", default="ping", choices=["ping", "dns"])
+    net.add_argument("targets", nargs="*", help="ping: hosts to test (default: router and public resolvers)")
+    net.add_argument("--count", type=int, default=20, choices=range(4, 101), metavar="4-100")
+    net.add_argument("--provider", default="status", choices=["cloudflare", "quad9", "google", "reset", "status"],
+                     help="dns: the provider, reset, or status")
+    net.add_argument("--json", action="store_true")
+    net.set_defaults(func=cmd_performance)
+    ai = sub.add_parser("ai", help="local AI: which Ollama models fit this PC (suggest), and use one (use)")
+    ai.add_argument("action", nargs="?", default="suggest", choices=["suggest", "use"])
+    ai.add_argument("model", nargs="?", help="use: the Ollama model, e.g. llama3.1:8b")
+    ai.add_argument("--default", action="store_true", help="use: make Ollama the assistant's default provider")
+    ai.add_argument("--json", action="store_true")
+    ai.set_defaults(func=cmd_ai)
     ui = sub.add_parser("ui", help="show or choose the chat window (winui or tauri)")
     ui.add_argument("action", choices=["show", "set"])
     ui.add_argument("frontend", nargs="?", choices=UI_FRONTENDS)

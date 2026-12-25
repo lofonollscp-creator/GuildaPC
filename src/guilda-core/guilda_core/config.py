@@ -248,6 +248,16 @@ def _validate(data: dict[str, Any]) -> None:
 _TABLE_HEADER = re.compile(r"^\s*\[")
 
 
+def _dotted(data: dict[str, Any], table: str) -> Any:
+    """The value of a dotted table name (``providers.ollama``) in parsed TOML, or None."""
+    node: Any = data
+    for part in table.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node
+
+
 def set_string(path: Path, table: str, key: str, value: str) -> None:
     """Set ``table.key = "value"`` in a TOML file, keeping every other line as written.
 
@@ -266,7 +276,7 @@ def set_string(path: Path, table: str, key: str, value: str) -> None:
     new_line = f"{key} = {json.dumps(value)}"
     start = next((i for i, line in enumerate(lines) if header.match(line)), None)
     if start is None:
-        if table in before:
+        if _dotted(before, table) is not None:
             raise ConfigError(f"{path}: {table} is written in a form this command does not edit; "
                               f"set {table}.{key} by hand")
         if lines and lines[-1].strip():
@@ -285,7 +295,8 @@ def set_string(path: Path, table: str, key: str, value: str) -> None:
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path}: the edited file would not be valid TOML ({exc}); "
                           f"set {table}.{key} by hand") from exc
-    if not isinstance(after.get(table), dict) or after[table].get(key) != value:
+    target = _dotted(after, table)
+    if not isinstance(target, dict) or target.get(key) != value:
         raise ConfigError(f"{path}: could not set {table}.{key}; set it by hand")
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")

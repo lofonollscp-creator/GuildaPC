@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import shutil
 import sys
+import tomllib
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import ClassVar
@@ -477,3 +478,51 @@ def test_performance_commands_refuse_missing_or_unsafe_values(monkeypatch: pytes
     code, _ = call(*argv)
     assert code == 2
     assert fake.calls == []
+
+
+@pytest.mark.parametrize(("argv", "expected"), [
+    (["security"], ["security"]),
+    (["backup"], ["backup", "status"]),
+    (["backup", "set", "E:\\", "--folder", "MyDocuments", "--folder", "D:\\Clientes"],
+     ["backup", "set", "-Destination", "E:\\", "-Folders", "MyDocuments,D:\\Clientes"]),
+    (["backup", "run"], ["backup", "run"]),
+    (["backup", "restore", "Documents", "--to", "C:\\x"], ["backup", "restore", "-Name", "Documents", "-To", "C:\\x"]),
+    (["apps"], ["apps", "list"]),
+    (["apps", "update", "--all"], ["apps", "update", "-All"]),
+    (["apps", "hold", "Mozilla.Firefox"], ["apps", "hold", "-Name", "Mozilla.Firefox"]),
+    (["check", "--notify"], ["check", "-Notify"]),
+    (["schedule", "on"], ["schedule", "on"]),
+    (["report", "--out", "\\\\srv\\r"], ["report", "-OutDirectory", "\\\\srv\\r"]),
+    (["fleet", "D:\\r"], ["fleet", "-OutDirectory", "D:\\r"]),
+    (["net"], ["net", "ping", "-Count", "20"]),
+    (["net", "ping", "a.example", "b.example", "--count", "10"],
+     ["net", "ping", "-Target", "a.example,b.example", "-Count", "10"]),
+    (["net", "dns", "--provider", "quad9"], ["net", "dns", "-Provider", "quad9"]),
+    (["ai"], ["ai"]),
+])
+def test_w12_commands_map_to_the_script(monkeypatch: pytest.MonkeyPatch, argv: list[str], expected: list[str]) -> None:
+    fake = FakePerformance()
+    monkeypatch.setattr(cli, "open_performance", lambda: fake)
+    assert cli.main(argv, io.StringIO()) == 0
+    assert fake.calls == [expected]
+
+
+@pytest.mark.parametrize("argv", [["backup", "set"], ["apps", "update"], ["net", "ping", "a,b"], ["backup", "restore"],
+                                  ["apps", "hold", "--", "-Json"]])
+def test_w12_commands_refuse_missing_or_unsafe_values(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
+    fake = FakePerformance()
+    monkeypatch.setattr(cli, "open_performance", lambda: fake)
+    assert cli.main(argv, io.StringIO()) == 2
+    assert fake.calls == []
+
+
+def test_ai_use_writes_the_users_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    user = tmp_path / "core.toml"
+    monkeypatch.setattr(cli, "default_paths", lambda: (tmp_path / "system.toml", user))
+    out = io.StringIO()
+    assert cli.main(["ai", "use", "llama3.1:8b", "--default"], out) == 0
+    data = tomllib.loads(user.read_text(encoding="utf-8"))
+    assert data["providers"]["ollama"]["model"] == "llama3.1:8b"
+    assert data["assistant"]["provider"] == "ollama"
+    assert "ollama pull llama3.1:8b" in out.getvalue()
+    assert cli.main(["ai", "use", "Bad Model;"], io.StringIO()) == 2

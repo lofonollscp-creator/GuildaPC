@@ -69,6 +69,9 @@ foreach ($m in 'Guilda.Security', 'Guilda.Backup', 'Guilda.Apps', 'Guilda.Fleet'
     Import-Module (Join-Path $PSScriptRoot "$m.psm1") -Force
 }
 if (-not $Language) { $Language = Get-GuildaPerformanceLanguage }
+# 'pwsh -File' passes "a,b" as one string: lists from the guilda CLI arrive comma-separated.
+if ($Target) { $Target = @($Target | ForEach-Object { $_ -split ',' } | Where-Object { $_ }) }
+if ($Folders) { $Folders = @($Folders | ForEach-Object { $_ -split ',' } | Where-Object { $_ }) }
 $es = $Language -eq 'es'
 $colour = @{ Ok = 'Green'; Info = 'Cyan'; Warn = 'Yellow'; Fail = 'Red' }
 

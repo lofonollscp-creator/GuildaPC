@@ -85,3 +85,21 @@ def test_a_failed_write_leaves_no_temporary_file(tmp_path: Path, monkeypatch: py
     with pytest.raises(OSError):
         set_string(path, "ui", "frontend", "tauri")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_sets_a_key_in_a_dotted_table(tmp_path: Path) -> None:
+    path = tmp_path / "core.toml"
+    path.write_text('[providers.anthropic]\nmodel = "x"\n', encoding="utf-8")
+    set_string(path, "providers.ollama", "model", "llama3.1:8b")
+    set_string(path, "providers.ollama", "model", "gemma4:e2b")
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    assert data["providers"]["ollama"]["model"] == "gemma4:e2b"
+    assert data["providers"]["anthropic"]["model"] == "x"
+    assert path.read_text(encoding="utf-8").count("[providers.ollama]") == 1
+
+
+def test_refuses_a_dotted_table_written_inline(tmp_path: Path) -> None:
+    path = tmp_path / "core.toml"
+    path.write_text('[providers]\nollama = { model = "x" }\n', encoding="utf-8")
+    with pytest.raises(ConfigError):
+        set_string(path, "providers.ollama", "model", "y")

@@ -80,7 +80,11 @@ def test_tiers_and_untrusted_outputs(script: Path) -> None:
     t = tools(script, FakeRunner())
     assert {n: t[n].tier for n in t} == {
         "pc_health": RiskTier.T0, "startup_apps": RiskTier.T0, "gaming_advice": RiskTier.T0,
-        "startup_app_set": RiskTier.T1, "game_session": RiskTier.T1, "game_session_status": RiskTier.T0}
+        "startup_app_set": RiskTier.T1, "game_session": RiskTier.T1, "game_session_status": RiskTier.T0,
+        "security_audit": RiskTier.T0, "backup_status": RiskTier.T0, "backup_run": RiskTier.T1,
+        "app_updates": RiskTier.T0, "network_test": RiskTier.T0, "local_ai_advice": RiskTier.T0}
+    assert t["security_audit"].untrusted_output and t["app_updates"].untrusted_output
+    assert t["backup_run"].preview is not None
     assert t["pc_health"].untrusted_output and t["startup_apps"].untrusted_output
     assert t["startup_app_set"].preview is not None and t["game_session"].preview is not None
 
@@ -114,3 +118,27 @@ def test_tool_errors_carry_the_script_message(script: Path) -> None:
     t = tools(script, FakeRunner("", 1, "'SecurityHealth' belongs to Windows Security: GuildaOS never turns it off."))
     with pytest.raises(ToolError, match="never turns it off"):
         t["startup_app_set"].handler({"name": "SecurityHealth", "enabled": False})
+
+
+def test_w12_tools_call_the_script(script: Path) -> None:
+    runner = FakeRunner([{"Id": "Mozilla.Firefox", "Name": "Firefox", "Installed": "1", "Available": "2",
+                          "Held": True}])
+    t = tools(script, runner)
+    assert "Firefox (Mozilla.Firefox): 1 -> 2 [held]" in t["app_updates"].handler({})
+    assert runner.calls[-1][-3:] == ["apps", "list", "-Json"]
+    t["network_test"].handler({"targets": ["eu.game.example", "1.1.1.1"]})
+    assert runner.calls[-1][-5:] == ["net", "ping", "-Target", "eu.game.example,1.1.1.1", "-Json"]
+    with pytest.raises(ToolError):
+        t["network_test"].handler({"targets": ["a,b"]})
+    with pytest.raises(ToolError):
+        t["network_test"].handler({"targets": ["-Count"]})
+    t["security_audit"].handler({})
+    assert runner.calls[-1][-2:] == ["security", "-Json"]
+
+
+def test_backup_run_reports_each_folder(script: Path) -> None:
+    runner = FakeRunner({"Ok": True, "Log": "x.log", "Folders": [{"Name": "Documents", "Status": "Verified"}]})
+    t = tools(script, runner)
+    assert "nothing is deleted" in t["backup_run"].preview({})
+    assert t["backup_run"].handler({}) == "done (Documents: Verified). Log: x.log"
+    assert runner.calls[-1][-3:] == ["backup", "run", "-Json"]
