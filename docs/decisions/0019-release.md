@@ -196,3 +196,11 @@ test certificate from W6b, which must not reach a real PC. It joins the bundle w
 - **Python embedded in the bundle:** the dev profile already installs Python 3.14 for all users. A venv
   keeps one Python to patch, through winget.
 - **Self-hosted feed:** a server to run and secure, for no gain over GitHub Releases.
+
+## Amendment (2026-12-25): tags from version bumps on claude/** branches
+
+The AI's cloud sessions cannot push tags or create refs through the API. At the owner's request, a version
+bump pushed to a `claude/**` branch now runs the release workflow, which, after the tests and the build,
+creates `vVERSION` on the pushed commit with `GITHUB_TOKEN` and drafts the release. It never moves an
+existing tag and never replaces an existing release. Publishing stays a manual step by the owner, and the
+`release` environment's reviewers (if set) still approve the job.

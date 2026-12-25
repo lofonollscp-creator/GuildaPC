@@ -58,8 +58,14 @@ Nothing is public yet. Open the draft, check the notes and the files, try the zi
 You can also run the workflow by hand ("Run workflow"). It then builds and uploads the bundle as a workflow
 artifact, without a release.
 
+**Without pushing a tag yourself.** The AI's sessions work on `claude/**` branches and cannot push tags. When
+one of them pushes a version bump (a change to `VERSION`), the workflow builds and tests as above, then
+creates the tag `vVERSION` on that commit with its own token and makes the same draft. An existing tag is
+never moved (the run fails instead) and an existing release is left alone. You still review the draft and
+press **Publish**.
+
 Recommended once: in **Settings → Environments → release**, add yourself as a required reviewer and limit
-the environment to tags `v*`. Every release job then waits for your approval.
+the environment to tags `v*` and the branches `claude/**`. Every release job then waits for your approval.
 
 ## 4. Code signing with Azure Artifact Signing (once)
 

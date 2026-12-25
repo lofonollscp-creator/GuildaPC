@@ -3,6 +3,10 @@
 # Windows, signs it when Artifact Signing is configured, attests it, and creates a DRAFT GitHub release.
 # Nothing is published: the owner reviews the draft and presses Publish.
 #
+# A version bump pushed to a claude/** branch (the AI's working branches, whose sessions cannot push tags) does
+# the same: after the build passes, this workflow creates the tag vVERSION on the pushed commit with its own
+# token and drafts the release. An existing tag is never moved; an existing release is never replaced.
+#
 # Signing is off until the repository variable GUILDA_SIGNING is 'true' and these are set:
 #   variables  AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (OIDC, no client secret),
 #              ARTIFACT_SIGNING_ENDPOINT (e.g. https://weu.codesigning.azure.net),
@@ -13,6 +17,8 @@ name: release
 on:
   push:
     tags: ["v*"]
+    branches: ["claude/**"]
+    paths: ["VERSION"]
   workflow_dispatch:
 
 permissions:
@@ -149,8 +155,31 @@ jobs:
             out/release/*.cdx.json
             out/release/release-notes.md
 
+      - name: Tag the version (version bump on a claude/** branch)
+        id: tag
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v${{ steps.bundle.outputs.version }}"
+          $existing = gh api "repos/${{ github.repository }}/git/ref/tags/$tag" --jq '.object.sha' 2>$null
+          if ($LASTEXITCODE -eq 0 -and $existing) {
+            if ($existing -ne "${{ github.sha }}") { throw "Tag $tag already exists on $existing; it is never moved. Bump VERSION instead." }
+            "Tag $tag already points to this commit."
+          } else {
+            gh api "repos/${{ github.repository }}/git/refs" -f ref="refs/tags/$tag" -f sha="${{ github.sha }}" --jq '.ref'
+            if ($LASTEXITCODE -ne 0) { throw "Could not create tag $tag." }
+          }
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          $hasRelease = $LASTEXITCODE -eq 0
+          # The runner ends a pwsh step with the last native exit code: "no release yet" is not a failure.
+          $global:LASTEXITCODE = 0
+          "draft=$(if ($hasRelease) { 'false' } else { 'true' })" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          if ($hasRelease) { "A release for $tag already exists; it is left as it is." }
+
       - name: Draft GitHub release
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || steps.tag.outputs.draft == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

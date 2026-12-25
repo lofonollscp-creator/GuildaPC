@@ -58,8 +58,14 @@ pulsa **Publish**. Una versión con etiqueta (`-rc.N`) se marca como preliminar.
 También puedes lanzar el flujo a mano ("Run workflow"). Entonces compila el paquete y lo sube como
 artefacto del flujo, sin crear versión.
 
+**Sin subir tú la etiqueta.** Las sesiones de la IA trabajan en ramas `claude/**` y no pueden subir
+etiquetas. Cuando una de ellas sube un cambio de versión (un cambio en `VERSION`), el flujo compila y prueba
+como arriba, crea la etiqueta `vVERSION` en ese commit con su propio token y deja el mismo borrador. Una
+etiqueta que ya existe nunca se mueve (el flujo falla) y una versión que ya existe no se toca. Tú sigues
+revisando el borrador y pulsando **Publish**.
+
 Recomendado, una sola vez: en **Settings → Environments → release**, añádete como revisor obligatorio y
-limita el entorno a las etiquetas `v*`. Así cada publicación espera tu aprobación.
+limita el entorno a las etiquetas `v*` y las ramas `claude/**`. Así cada publicación espera tu aprobación.
 
 ## 4. Firma de código con Azure Artifact Signing (una vez)
 
