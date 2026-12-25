@@ -25,20 +25,20 @@ The ISO carries **the same bytes as the release**, not a local build.
 1. Tag the head of the branch (it must include ADR-0021) and push the tag:
    ```powershell
    git fetch origin claude/optimistic-maxwell-529zsg
-   git tag -a v1.0.0-rc.3 FETCH_HEAD -m 'GuildaOS 1.0.0-rc.3'
-   git push origin v1.0.0-rc.3
+   git tag -a v1.0.0-rc.4 FETCH_HEAD -m 'GuildaOS 1.0.0-rc.4'
+   git push origin v1.0.0-rc.4
    ```
    `v1.0.0-rc.1` produced no release (the WinUI shell did not publish); rc.2 fixes it. Never move a tag
    you have pushed: for another attempt, bump the version (`Set-GuildaVersion`, see [release](release.md))
    and tag that.
 2. Wait for the **release** workflow (Actions tab). It leaves a **draft** release with
-   `GuildaOS-1.0.0-rc.3-win-x64.zip`, `SHA256SUMS` and the SBOM.
+   `GuildaOS-1.0.0-rc.4-win-x64.zip`, `SHA256SUMS` and the SBOM.
 3. Download the zip and `SHA256SUMS` **into the same folder**, and check the build attestation:
    ```powershell
-   gh release download v1.0.0-rc.3 --repo <owner>/<repo> --pattern 'GuildaOS-*-win-x64.zip' --pattern SHA256SUMS --dir D:\dl
-   gh attestation verify D:\dl\GuildaOS-1.0.0-rc.3-win-x64.zip --repo <owner>/<repo>
+   gh release download v1.0.0-rc.4 --repo <owner>/<repo> --pattern 'GuildaOS-*-win-x64.zip' --pattern SHA256SUMS --dir D:\dl
+   gh attestation verify D:\dl\GuildaOS-1.0.0-rc.4-win-x64.zip --repo <owner>/<repo>
    ```
-   rc.3 is not code-signed, so the attestation is what proves the zip came from your workflow.
+   rc.4 is not code-signed, so the attestation is what proves the zip came from your workflow.
 
 ## 2. Check out the tag
 
@@ -47,7 +47,7 @@ The builder requires the bundle's version to be the repository's:
 ```powershell
 git clone https://github.com/<owner>/<repo> D:\GuildaPC
 cd D:\GuildaPC
-git checkout v1.0.0-rc.3
+git checkout v1.0.0-rc.4
 ```
 
 ## Shortcut: everything in one command
@@ -92,7 +92,7 @@ $common = @{
     ExpectedSha256      = '<sha256 from Microsoft''s page>'
     ImageName           = 'Windows 11 Pro'
     PowerShellMsiPath   = 'D:\dl\PowerShell-7.x.y-win-x64.msi'
-    ReleaseBundlePath   = 'D:\dl\GuildaOS-1.0.0-rc.3-win-x64.zip'
+    ReleaseBundlePath   = 'D:\dl\GuildaOS-1.0.0-rc.4-win-x64.zip'
     PythonInstallerPath = 'D:\dl\python-3.14.z-amd64.exe'
     FirstLogonProfile   = 'ask'    # the menu; or base, lite, standard, full, business, gaming
 }
@@ -132,7 +132,7 @@ to work inside the VM. The VM needs the network, because the profile installs so
 
 - [ ] It boots with Secure Boot and installs without questions.
 - [ ] `C:\ProgramData\GuildaOS\logs\python-install.log` ends without an error, and `py -3.14 --version` answers.
-- [ ] `C:\ProgramData\GuildaOS\logs\guildaos-install.log` ends with *GuildaOS 1.0.0-rc.3 is installed*.
+- [ ] `C:\ProgramData\GuildaOS\logs\guildaos-install.log` ends with *GuildaOS 1.0.0-rc.4 is installed*.
 - [ ] `C:\ProgramData\GuildaOS\logs\firstlogon-steps.log` shows the steps in order, and `hardware.json` the
       hardware check. The profile window ends without errors.
 - [ ] Restart (Hyper-V and WSL ask for it). After the restart, check that:

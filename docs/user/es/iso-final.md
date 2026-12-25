@@ -25,20 +25,20 @@ La ISO lleva **los mismos bytes que la release**, no una compilación local.
 1. Crea la etiqueta en la cabeza de la rama (debe incluir este ADR-0021) y súbela:
    ```powershell
    git fetch origin claude/optimistic-maxwell-529zsg
-   git tag -a v1.0.0-rc.3 FETCH_HEAD -m 'GuildaOS 1.0.0-rc.3'
-   git push origin v1.0.0-rc.3
+   git tag -a v1.0.0-rc.4 FETCH_HEAD -m 'GuildaOS 1.0.0-rc.4'
+   git push origin v1.0.0-rc.4
    ```
    `v1.0.0-rc.1` no llegó a dar release (el shell de WinUI no se publicaba); la rc.2 lo corrige. Nunca
    muevas una etiqueta ya subida: para otro intento, sube el número de versión (`Set-GuildaVersion`, ver
    [publicar una versión](publicar-una-version.md)) y etiqueta esa.
 2. Espera a que termine el workflow **release** (pestaña Actions). Deja un **borrador** de release con
-   `GuildaOS-1.0.0-rc.3-win-x64.zip`, `SHA256SUMS` y el SBOM.
+   `GuildaOS-1.0.0-rc.4-win-x64.zip`, `SHA256SUMS` y el SBOM.
 3. Descarga el zip y `SHA256SUMS` **en la misma carpeta**, y comprueba la atestación de compilación:
    ```powershell
-   gh release download v1.0.0-rc.3 --repo <propietario>/<repo> --pattern 'GuildaOS-*-win-x64.zip' --pattern SHA256SUMS --dir D:\dl
-   gh attestation verify D:\dl\GuildaOS-1.0.0-rc.3-win-x64.zip --repo <propietario>/<repo>
+   gh release download v1.0.0-rc.4 --repo <propietario>/<repo> --pattern 'GuildaOS-*-win-x64.zip' --pattern SHA256SUMS --dir D:\dl
+   gh attestation verify D:\dl\GuildaOS-1.0.0-rc.4-win-x64.zip --repo <propietario>/<repo>
    ```
-   La rc.3 no lleva firma de código, así que la atestación es lo que prueba que el zip salió de tu
+   La rc.4 no lleva firma de código, así que la atestación es lo que prueba que el zip salió de tu
    workflow.
 
 ## 2. Prepara el repositorio en la etiqueta
@@ -48,7 +48,7 @@ El builder exige que la versión del bundle sea la del repositorio:
 ```powershell
 git clone https://github.com/<propietario>/<repo> D:\GuildaPC
 cd D:\GuildaPC
-git checkout v1.0.0-rc.3
+git checkout v1.0.0-rc.4
 ```
 
 ## Atajo: todo en un comando
@@ -94,7 +94,7 @@ $common = @{
     ExpectedSha256      = '<sha256 de la página de Microsoft>'
     ImageName           = 'Windows 11 Pro'
     PowerShellMsiPath   = 'D:\dl\PowerShell-7.x.y-win-x64.msi'
-    ReleaseBundlePath   = 'D:\dl\GuildaOS-1.0.0-rc.3-win-x64.zip'
+    ReleaseBundlePath   = 'D:\dl\GuildaOS-1.0.0-rc.4-win-x64.zip'
     PythonInstallerPath = 'D:\dl\python-3.14.z-amd64.exe'
     FirstLogonProfile   = 'ask'    # the menu; or base, lite, standard, full, business, gaming
 }
@@ -133,7 +133,7 @@ WSL2 del perfil `full` funcionen dentro de la VM. La VM necesita red: el perfil 
 
 - [ ] Arranca con Secure Boot y se instala sin preguntas.
 - [ ] `C:\ProgramData\GuildaOS\logs\python-install.log` termina sin error y `py -3.14 --version` responde.
-- [ ] `C:\ProgramData\GuildaOS\logs\guildaos-install.log` termina con *GuildaOS 1.0.0-rc.3 is installed*.
+- [ ] `C:\ProgramData\GuildaOS\logs\guildaos-install.log` termina con *GuildaOS 1.0.0-rc.4 is installed*.
 - [ ] `C:\ProgramData\GuildaOS\logs\firstlogon-steps.log` muestra los pasos en orden, y `hardware.json` la
       comprobación del hardware. La ventana del perfil termina sin errores.
 - [ ] Reinicia (Hyper-V y WSL lo piden). Al volver: el icono de Guilda en la bandeja, Ctrl+Alt+Space

@@ -6,6 +6,11 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.4] - 2026-12-25
+
+Fourth release candidate: PC tools for security, backups, app updates, several PCs, network and local AI,
+and the shell's PC panel (W12).
+
 ### Added
 
 - **PC tools** (W12, [ADR-0023](docs/decisions/0023-pc-tools.md), [guide](docs/user/en/pc-tools.md)):
@@ -145,7 +150,8 @@ image or binary. Test it in a VM first.
   script remains.
 - **Most features still wait for their VM checks.** See `docs/verification/`.
 
-[Unreleased]: https://github.com/lofonollscp-creator/GuildaPC/compare/v1.0.0-rc.3...HEAD
+[Unreleased]: https://github.com/lofonollscp-creator/GuildaPC/compare/v1.0.0-rc.4...HEAD
+[1.0.0-rc.4]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/lofonollscp-creator/GuildaPC/releases/tag/v1.0.0-rc.1
