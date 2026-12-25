@@ -6,6 +6,26 @@ All notable changes to GuildaOS (Windows 11 edition). The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **PC tools** (W12, [ADR-0023](docs/decisions/0023-pc-tools.md), [guide](docs/user/en/pc-tools.md)):
+  - `guilda security`: a read-only audit of antivirus, firewall, BitLocker, Secure Boot, TPM, memory
+    integrity, UAC, SmartScreen, administrators, Remote Desktop, SMB 1.0, guest and updates;
+  - `guilda backup set|run|restore|status`: robocopy to a drive or network folder, never deleting at the
+    destination, checked after copying; restores never overwrite; `guilda health` shows the backup age;
+  - `guilda apps list|update|hold|release|setup`: winget updates with a hold list;
+  - `guilda schedule on|off` and `guilda check --notify`: a weekly check that only notifies;
+  - `guilda report` and `guilda fleet`: one JSON per PC and a script-free HTML page for several PCs;
+  - `guilda net ping|dns`: latency, jitter and loss; DNS over HTTPS with undo, refused on domain PCs;
+  - `guilda ai` and `guilda ai use MODEL [--default]`: which Ollama models fit the GPU or RAM, and use one.
+- A **PC** panel in the shell: health report, startup app switches and the game session button.
+- Assistant tools `security_audit`, `backup_status`, `backup_run` (asks first), `app_updates`,
+  `network_test` and `local_ai_advice`, also in the MCP server.
+
+### Changed
+
+- `config.set_string` edits dotted tables such as `providers.ollama`.
+
 ## [1.0.0-rc.3] - 2026-12-13
 
 Third release candidate: performance tools and business and gaming profiles (W11).

@@ -1,5 +1,7 @@
 # Rendimiento, empresa y gaming (W11)
 
+> Más herramientas (seguridad, copias, apps, varios PCs, red, IA local): [herramientas-del-pc.md](herramientas-del-pc.md).
+
 Herramientas para que el PC vaya ágil sin trucos peligrosos. Todo lo que cambia algo se puede deshacer,
 y nada toca Defender, el firewall, Windows Update, VBS/Integridad de memoria, el arranque seguro ni los
 servicios de Windows. Las decisiones están en [ADR-0022](../../decisions/0022-performance-and-roles.md).

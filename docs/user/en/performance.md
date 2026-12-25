@@ -1,5 +1,7 @@
 # Performance, business and gaming (W11)
 
+> More tools (security, backups, apps, several PCs, network, local AI): [pc-tools.md](pc-tools.md).
+
 Tools that keep a PC quick without risky tricks. Everything that changes something can be undone, and
 nothing touches Defender, the firewall, Windows Update, VBS/Memory Integrity, Secure Boot or Windows
 services. The decisions are in [ADR-0022](../../decisions/0022-performance-and-roles.md).

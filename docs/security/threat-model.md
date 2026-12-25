@@ -253,6 +253,22 @@ Decisions are in [ADR-0022](../decisions/0022-performance-and-roles.md).
 | 88 | **The game session closes an important process** | It only asks windows to close (`CloseMainWindow`), never kills, and a never-close list protects the shell, security and GuildaOS. | Pester |
 | 89 | **An exported package carries something unexpected** to other PCs | It lists winget ids only (pattern-checked), runs the local package checker, and the README asks the owner to review it before use. | Pester |
 
+### W12: security audit, backups, app updates, several PCs, network and local AI
+
+Decisions are in [ADR-0023](../decisions/0023-pc-tools.md). New assets: the backup copies, the shared
+report folder, and the DNS settings of the PC.
+
+| # | Threat (STRIDE) | Mitigation | Test / check |
+|---|---|---|---|
+| 90 | **The audit becomes a way to switch protections off** | `Guilda.Security` only reads: a test rejects any state-changing command in it. Advice only says how to turn a protection *on*; VBS is explained, never changed. | Pester |
+| 91 | **A backup destroys data** (mirror deletes, restore overwrites, destination inside a source) | No `/MIR` or `/PURGE`; restore uses `/XC /XN /XO` and a new folder by default; a destination and a source that contain each other are refused. | Pester · ⏳ VM |
+| 92 | **A tampered report** in the shared folder attacks whoever opens `fleet.html` (XSS) | Every value HTML-encoded, CSS classes from a fixed table, CSP without scripts, 1 MB limit, wrong format skipped, file names cleaned. | Pester |
+| 93 | **The weekly task becomes a silent installer or runs elevated** | Registered with `RunLevel Limited` as the user; its arguments are `check -Notify` only; it never updates. Notification text is XML-escaped. | Pester · ⏳ VM |
+| 94 | **The DNS journal is edited** so `reset` points the PC at another DNS server | Saved servers must parse as IP addresses; DoH entries are only restored or removed for the three known providers; the change needs an elevated prompt. Refused on domain PCs. | Pester |
+| 95 | **The assistant runs a backup, changes DNS or updates apps** on prompt injection | `backup_run` is T1 (preview and confirmation) and only copies to the destination the user set. DNS, app updates, restores and backup settings are not tools. Host names for `network_test` are checked and limited to 5. | pytest |
+| 96 | **A third-party module** (`Microsoft.WinGet.Client`) is installed from the PowerShell Gallery | Installed only on `guilda apps setup`, for the current user, from Microsoft's own module. Not bundled. | review |
+| 97 | **The PC panel passes a crafted startup app name** to pwsh | The shell starts pwsh with an argument list (no command line), refuses names with a leading `-` or control characters, and cannot toggle protected entries. | xUnit |
+
 ### Residual risks (final ISO)
 
 - The profile menu waits at the desktop for a choice. If it is closed, nothing is applied until it is
@@ -278,4 +294,6 @@ See [`docs/verification/2026-12-w5.md`](../verification/2026-12-w5.md),
 [`docs/verification/2026-12-w8.md`](../verification/2026-12-w8.md),
 [`docs/verification/2026-12-w9.md`](../verification/2026-12-w9.md),
 [`docs/verification/2026-12-w10.md`](../verification/2026-12-w10.md) and
-[`docs/verification/2026-12-supply-chain.md`](../verification/2026-12-supply-chain.md).
+[`docs/verification/2026-12-supply-chain.md`](../verification/2026-12-supply-chain.md),
+[`docs/verification/2026-12-w11.md`](../verification/2026-12-w11.md) and
+[`docs/verification/2026-12-w12.md`](../verification/2026-12-w12.md).

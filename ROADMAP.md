@@ -5,7 +5,7 @@ What is planned after the first release candidate, roughly in order. Decisions a
 
 ## Before 1.0.0
 
-- **Every ⏳ check in a VM**, W0 to W11, following the promotion path in spec §16.7. Each ADR lists its own
+- **Every ⏳ check in a VM**, W0 to W12, following the promotion path in spec §16.7. Each ADR lists its own
   checks.
 - **Signed releases.**
   - The owner creates the Azure Artifact Signing account ([guide](docs/user/en/release.md#4-code-signing-with-azure-artifact-signing-once)).
@@ -25,8 +25,10 @@ What is planned after the first release candidate, roughly in order. Decisions a
 
 - **ARM64** (spec §15.10): build the bundle for `win-arm64` and test the builder on ARM64 ISOs.
 - **More profiles**, for example education, design and audio (`business` and `gaming` came in W11).
-- **Performance, next steps** (W11, ADR-0022): a scheduled `guilda health` that only notifies; the
+- **Performance, next steps** (W11, ADR-0022; the weekly notice and the shell panel came in W12): the
   Xbox app in `gaming` once its Store id is checked; `guilda bench` in the shell.
+- **PC tools, next steps** (W12, ADR-0023): backup and security pages in the shell panel; Spanish text in
+  the panel; versioned backups (keep N earlier copies) for drives with room.
 - **A skill store** for Claude Code and GuildaOS: skills checked like local packages (W9), from a source
   you choose.
 - **Settings sync** between PCs: `core.toml`, local packages and profile choices, through a git remote you

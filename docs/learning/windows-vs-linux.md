@@ -103,3 +103,11 @@ práctica. Linux = la edición Linux de GuildaOS (Ubuntu 26.04 + KDE Plasma) sal
 | Medir fotogramas | PresentMon (ETW) | MangoHud, `perf` | W11 |
 | Limpieza automática | Sensor de almacenamiento | `systemd-tmpfiles`, `fstrim.timer` | W11 |
 | Retrasar versiones nuevas del sistema | Windows Update para empresas (`DeferFeatureUpdates`) | quedarse en LTS, `apt-mark hold` | W11 |
+| Auditoría de seguridad básica | `Get-MpComputerStatus`, `Get-NetFirewallProfile`, `Win32_DeviceGuard` | `lynis audit system`, `ufw status` | W12 |
+| Copia que nunca borra en destino | `robocopy /E` sin `/MIR` ni `/PURGE`; comprobar con `/L` | `rsync -a` sin `--delete`; comprobar con `rsync -n` | W12 |
+| Actualizar apps de una en una | `Update-WinGetPackage -Id` | `apt install --only-upgrade paquete` | W12 |
+| Retener una versión | lista de GuildaOS (`guilda apps hold`) | `apt-mark hold` | W12 |
+| Tarea semanal del usuario | `Register-ScheduledTask` con `RunLevel Limited` | `systemd --user` timer, `crontab -e` | W12 |
+| Notificación de escritorio | `Windows.UI.Notifications` desde PowerShell 5.1 | `notify-send` | W12 |
+| DNS cifrado | `Add-DnsClientDohServerAddress` + `Set-DnsClientServerAddress` | `systemd-resolved` con `DNSOverTLS=yes` | W12 |
+| Latencia y jitter | `Test-Connection` | `ping`, `mtr` | W12 |
